@@ -9,6 +9,7 @@ import {
   calculateRevolutRatios,
   calculateOffsetDistribution,
   calculateBudgets,
+  calculatePersonalSummary,
   resolveItemLot,
   calculateLotStatistics,
   calculateEqualization,
@@ -324,6 +325,32 @@ describe('Finance & Calculation Engine Tests', () => {
       const overLot1 = resOver.lots.find(l => l.id === 'lot-1');
       assert.equal(overLot1.remaining, -2478.85); // 8 000 - 10 478.85
       assert.equal(overLot1.isOverBudget, true);
+    });
+  });
+
+  describe('calculatePersonalSummary()', () => {
+    it('isolates personal expenses per partner and computes exact reste à vivre', () => {
+      const state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      const budgets = calculateBudgets(state);
+      const personalExpenses = [
+        { id: 'pers-1', ownerId: 'p1', label: 'Mobile', category: 'Télécoms & Abos', amount: 20 },
+        { id: 'pers-2', ownerId: 'p1', label: 'Sport', category: 'Sport & Loisirs', amount: 35 },
+        { id: 'pers-3', ownerId: 'p2', label: 'Transport', category: 'Transport & Auto', amount: 85 }
+      ];
+
+      const summary = calculatePersonalSummary(state.profiles, budgets, personalExpenses);
+      assert.equal(summary.p1.personalTotal, 55);
+      assert.equal(summary.p2.personalTotal, 85);
+      assert.equal(summary.p1.itemsCount, 2);
+      assert.equal(summary.p2.itemsCount, 1);
+      assert.equal(
+        summary.p1.resteAVivre.toFixed(2),
+        (state.profiles[0].income - budgets.p1Contrib.total - 55).toFixed(2)
+      );
+      assert.equal(
+        summary.p2.resteAVivre.toFixed(2),
+        (state.profiles[1].income - budgets.p2Contrib.total - 85).toFixed(2)
+      );
     });
   });
 });

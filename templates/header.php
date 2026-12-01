@@ -2,8 +2,16 @@
 /** @var array $state */
 /** @var array $budgets */
 use Tunasse\Utils\Format;
-$p1 = $state['profiles'][0] ?? ['name' => 'Axel', 'initials' => 'AX', 'color' => '#0ea5e9'];
-$p2 = $state['profiles'][1] ?? ['name' => 'Ariane', 'initials' => 'AR', 'color' => '#8b5cf6'];
+$p1 = $state['profiles'][0] ?? ['id' => 'p1', 'name' => 'Axel', 'initials' => 'AX', 'color' => '#0ea5e9'];
+$p2 = $state['profiles'][1] ?? ['id' => 'p2', 'name' => 'Ariane', 'initials' => 'AR', 'color' => '#8b5cf6'];
+$activeProfileId = (string)($state['activeProfileId'] ?? $p1['id']);
+$activeProfile = null;
+foreach ($state['profiles'] ?? [$p1, $p2] as $prof) {
+    if (($prof['id'] ?? '') === $activeProfileId) {
+        $activeProfile = $prof;
+        break;
+    }
+}
 $hubUrl = Format::hubUrl();
 ?>
     <!-- APP HEADER -->
@@ -39,11 +47,24 @@ $hubUrl = Format::hubUrl();
           <span class="tab-text">Enveloppe Travaux</span>
         </button>
         <button class="nav-tab" data-tab="profiles" id="tab-btn-profiles" role="tab" aria-selected="false">
-          <span class="tab-text">Profils & Clés</span>
+          <span class="tab-text">Profils &amp; Comptes</span>
         </button>
       </nav>
 
       <div class="header-actions">
+        <!-- Domus-style Active Account Switcher -->
+        <div class="header-account-pill" id="header-account-switcher" title="Changer de compte actif">
+          <span class="account-pill-avatar" id="header-account-avatar" style="background:<?= htmlspecialchars($activeProfile['color'] ?? '#64748b') ?>;">
+            <?= htmlspecialchars($activeProfile['initials'] ?? '👤') ?>
+          </span>
+          <select id="header-active-profile-select" class="account-pill-select" aria-label="Compte actif">
+            <option value="<?= htmlspecialchars($p1['id'] ?? 'p1') ?>" <?= $activeProfileId === ($p1['id'] ?? 'p1') ? 'selected' : '' ?>><?= htmlspecialchars($p1['name'] ?? 'Axel') ?></option>
+            <option value="<?= htmlspecialchars($p2['id'] ?? 'p2') ?>" <?= $activeProfileId === ($p2['id'] ?? 'p2') ? 'selected' : '' ?>><?= htmlspecialchars($p2['name'] ?? 'Ariane') ?></option>
+            <option value="" <?= $activeProfileId === '' ? 'selected' : '' ?>>Mode Invité</option>
+          </select>
+          <button type="button" class="account-pill-page-btn" id="btn-header-my-page" title="Ouvrir ma page personnelle">Ma page</button>
+        </div>
+
         <a href="<?= htmlspecialchars($hubUrl) ?>" class="btn btn-secondary btn-sm btn-hub" id="btn-hub-link" title="Rejoindre le Hub central des services" target="_blank" rel="noopener noreferrer">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="3" width="7" height="7"></rect>

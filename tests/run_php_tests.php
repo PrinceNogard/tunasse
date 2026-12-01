@@ -231,6 +231,21 @@ $syncRes = $bankClient->syncAll($testState);
 MiniAssert::same(1, $syncRes['synced_accounts'], 'SyncAll updates registered accounts');
 MiniAssert::floatNear(1450.20, (float)$testState['banking']['accounts'][0]['last_balance'], 0.01, 'Account live balance updated');
 
+// 8. Personal Expenses & Account Summary Tests
+echo "\n▶ Personal Expenses & Accounts Tests:\n";
+$personalItems = [
+    ['id' => 'pers-1', 'ownerId' => 'p1', 'label' => 'Forfait Mobile', 'category' => 'Télécoms & Abos', 'amount' => 19.99],
+    ['id' => 'pers-2', 'ownerId' => 'p1', 'label' => 'Salle de sport', 'category' => 'Sport & Loisirs', 'amount' => 40.00],
+    ['id' => 'pers-3', 'ownerId' => 'p2', 'label' => 'Pass Navigo', 'category' => 'Transport & Auto', 'amount' => 86.40],
+];
+$masterBudgetsForPers = BudgetEngine::calculate($defaultState);
+$persSummary = BudgetEngine::calculatePersonalSummary($defaultState['profiles'], $masterBudgetsForPers, $personalItems);
+MiniAssert::floatNear(59.99, $persSummary['p1']['personalTotal'], 0.01, 'Axel personal expenses total is 59.99');
+MiniAssert::floatNear(86.40, $persSummary['p2']['personalTotal'], 0.01, 'Ariane personal expenses total is 86.40');
+MiniAssert::floatNear($persSummary['p1']['income'] - $persSummary['p1']['sharedTotal'] - 59.99, $persSummary['p1']['resteAVivre'], 0.01, 'Axel reste a vivre matches exact deduction');
+MiniAssert::same(2, $persSummary['p1']['itemsCount'], 'Axel has 2 personal expenses');
+MiniAssert::same(1, $persSummary['p2']['itemsCount'], 'Ariane has 1 personal expense');
+
 
 echo "\n" . str_repeat('=', 40) . "\n";
 echo "Tests Passed: " . MiniAssert::$passed . "\n";

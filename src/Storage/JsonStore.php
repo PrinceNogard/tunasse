@@ -48,6 +48,8 @@ class JsonStore
                 'p1Percent' => 50.0,
                 'p2Percent' => 50.0,
             ],
+            'activeProfileId' => 'p1',
+            'personalExpenses' => [],
             'simulator' => [
                 'totalGift' => 25000.00,
                 'userShare' => 50,
@@ -426,6 +428,12 @@ class JsonStore
         }
         if (!isset($state['revolutSplit']) || !is_array($state['revolutSplit'])) {
             $state['revolutSplit'] = $default['revolutSplit'];
+        }
+        if (!array_key_exists('activeProfileId', $state)) {
+            $state['activeProfileId'] = $state['profiles'][0]['id'] ?? 'p1';
+        }
+        if (!isset($state['personalExpenses']) || !is_array($state['personalExpenses'])) {
+            $state['personalExpenses'] = [];
         }
         if (empty($state['simulator'])) {
             $state['simulator'] = $default['simulator'];

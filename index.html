@@ -45,11 +45,22 @@
           <span class="tab-text">Enveloppe Travaux</span>
         </button>
         <button class="nav-tab" data-tab="profiles" id="tab-btn-profiles" role="tab" aria-selected="false">
-          <span class="tab-text">Profils & Clés</span>
+          <span class="tab-text">Profils &amp; Comptes</span>
         </button>
       </nav>
 
       <div class="header-actions">
+        <!-- Domus-style Active Account Switcher -->
+        <div class="header-account-pill" id="header-account-switcher" title="Changer de compte actif">
+          <span class="account-pill-avatar" id="header-account-avatar" style="background:#0ea5e9;">AX</span>
+          <select id="header-active-profile-select" class="account-pill-select" aria-label="Compte actif">
+            <option value="p1" selected>Axel</option>
+            <option value="p2">Ariane</option>
+            <option value="">Mode Invité</option>
+          </select>
+          <button type="button" class="account-pill-page-btn" id="btn-header-my-page" title="Ouvrir ma page personnelle">Ma page</button>
+        </div>
+
         <a href="https://62.210.136.111.sslip.io/" class="btn btn-secondary btn-sm btn-hub" id="btn-hub-link" title="Rejoindre le Hub central des services" target="_blank" rel="noopener noreferrer">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="3" width="7" height="7"></rect>
@@ -209,6 +220,9 @@
               <p class="card-subtitle">Visualisez en un coup d'œil tout ce que vous dépensez : des partenaires vers chaque compte et poste de dépense</p>
             </div>
             <div class="sankey-controls">
+              <button type="button" class="btn btn-primary btn-sm sankey-personal-toggle active" id="btn-sankey-toggle-personal" aria-pressed="true" title="Afficher ou masquer les dépenses personnelles des profils">
+                👤 + Dépenses Perso
+              </button>
               <div class="sankey-period-toggle" role="group" aria-label="Période du diagramme de Sankey">
                 <button type="button" class="btn btn-primary btn-sm sankey-period-btn active" data-period="monthly" id="btn-sankey-monthly">Mensuel</button>
                 <button type="button" class="btn btn-secondary btn-sm sankey-period-btn" data-period="annual" id="btn-sankey-annual">Annuel (×12)</button>
@@ -1514,56 +1528,205 @@
         </div>
       </section>
 
-      <!-- ================= TAB 5: PROFILES & REPARTITION (GENERIC) ================= -->
+      <!-- ================= TAB 5: PROFILES, ACCOUNTS & PERSONAL EXPENSES ================= -->
       <section class="tab-pane" id="pane-profiles">
-        <div class="grid-2-col">
-          <!-- Profiles Cards -->
-          <div class="glass-card">
-            <div class="card-header">
+        <div class="glass-card mb-6">
+          <div class="card-header profiles-center-header">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <div class="profile-avatar-large" id="center-active-avatar" style="background:#0ea5e9;">AX</div>
               <div>
-                <h2 class="card-title">Gestion Générique des Profils</h2>
-                <p class="card-subtitle">Personnalisation des membres du foyer (actuellement configuré pour Axel & Ariane)</p>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <h2 class="card-title">Centre des Comptes &amp; Espaces Personnels</h2>
+                  <span class="badge-tag rev-tag" id="profiles-count-badge">2 profils configurés</span>
+                </div>
+                <p class="card-subtitle">Basculez d'un compte à l'autre comme sur Domus et gérez vos autres dépenses personnelles sur votre propre page.</p>
               </div>
             </div>
 
-            <div class="profiles-edit-list" id="profiles-container">
-              <!-- Populated via JS -->
+            <div class="session-status-bar" id="profile-session-bar">
+              <div class="session-active-badge">
+                <span class="session-dot"></span>
+                <span>Compte actif : <strong>Axel</strong></span>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-profile-logout">🚪 Se déconnecter</button>
             </div>
           </div>
 
-          <!-- Data Management & Backups -->
-          <div class="glass-card">
-            <div class="card-header">
+          <div class="guest-login-banner mt-4" id="profile-guest-banner" style="display: none;">
+            <div style="display:flex; align-items:center; gap:12px;">
+              <span style="font-size:1.7rem;">🔑</span>
               <div>
-                <h2 class="card-title">Sauvegarde & Export</h2>
-                <p class="card-subtitle">Toutes vos données restent privées et stockées dans votre navigateur</p>
+                <strong style="font-size:0.9rem; color:#fde68a;">Vous êtes actuellement en Mode Invité</strong>
+                <div style="font-size:0.78rem; color:rgba(253,230,138,0.8);">Prenez votre compte en un clic pour accéder directement à votre espace de dépenses.</div>
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;" id="guest-quick-login-buttons"></div>
+          </div>
+
+          <div class="profiles-hub-grid mt-4" id="profiles-hub-grid"></div>
+        </div>
+
+        <div class="profile-subpages-nav mb-6" id="profiles-subtabs" role="tablist">
+          <button type="button" class="profile-subtab-btn active" data-subpage="p1" id="subtab-btn-p1">👤 Page d'Axel</button>
+          <button type="button" class="profile-subtab-btn" data-subpage="p2" id="subtab-btn-p2">👤 Page d'Ariane</button>
+          <button type="button" class="profile-subtab-btn" data-subpage="household" id="subtab-btn-household">⚙️ Foyer, Banque DSP2 &amp; Sauvegardes</button>
+        </div>
+
+        <div id="profile-personal-page-panel">
+          <div class="section-banner personal-banner mb-6" id="personal-page-banner">
+            <div class="banner-icon" id="personal-banner-avatar">AX</div>
+            <div>
+              <h2 class="banner-title" id="personal-banner-title">Espace Personnel • Axel</h2>
+              <p class="banner-desc" id="personal-banner-desc">Suivez vos dépenses personnelles mensuelles et calculez votre reste à vivre exact après votre part foyer.</p>
+            </div>
+            <div class="banner-total">
+              <span class="banner-total-label">Reste à Vivre Mensuel</span>
+              <span class="banner-total-val text-emerald" id="personal-banner-reste">0,00 €</span>
+              <span class="banner-total-annual" id="personal-banner-total-outflow">Total engagé : 0,00 € / mois</span>
+            </div>
+          </div>
+
+          <div class="glass-card mb-6">
+            <div class="personal-kpi-grid" id="personal-kpi-grid">
+              <div class="travaux-dash-stat">
+                <span class="stat-label">Revenu Net Mensuel</span>
+                <span class="stat-value" id="personal-kpi-income">0,00 €</span>
+                <span class="stat-subtext">Base mensuelle nette</span>
+              </div>
+              <div class="travaux-dash-stat">
+                <span class="stat-label">Part Foyer Commun</span>
+                <span class="stat-value text-cyan" id="personal-kpi-shared">0,00 €</span>
+                <span class="stat-subtext">LCL + Revolut + Prêt</span>
+              </div>
+              <div class="travaux-dash-stat">
+                <span class="stat-label">Autres Dépenses Perso</span>
+                <span class="stat-value text-amber" id="personal-kpi-personal">0,00 €</span>
+                <span class="stat-subtext" id="personal-kpi-annual">0,00 € / an</span>
+              </div>
+              <div class="travaux-dash-stat">
+                <span class="stat-label">Reste à Vivre Net</span>
+                <span class="stat-value text-emerald" id="personal-kpi-reste">0,00 €</span>
+                <span class="stat-subtext" id="personal-kpi-reste-pct">Disponible après charges</span>
               </div>
             </div>
 
-            <div class="data-management-zone" style="border:none; padding-top:0; margin-top:0;">
-              <p class="data-desc">
-                Vous pouvez exporter l'intégralité de votre configuration (profils Axel & Ariane, simulateur de prêt, package LCL, enveloppes Revolut et historique de dépenses) sous forme de fichier JSON sécurisé.
-              </p>
-              
-              <div class="btn-group-wrap">
-                <button type="button" class="btn btn-secondary" id="btn-export-json">
-                  📥 Télécharger sauvegarde JSON
-                </button>
-                <label class="btn btn-secondary cursor-pointer">
-                  📤 Importer un fichier JSON
-                  <input type="file" id="import-json-file" accept=".json" style="display:none;">
-                </label>
-                <button type="button" class="btn btn-danger" id="btn-reset-all-data">
-                  ⚠️ Réinitialiser aux données par défaut
-                </button>
+            <div class="travaux-progress-bar-container mt-4">
+              <div class="travaux-progress-bar">
+                <div class="travaux-bar-segment segment-axel" id="personal-bar-shared" style="width: 45%;"></div>
+                <div class="travaux-bar-segment segment-planned" id="personal-bar-perso" style="width: 15%;"></div>
+                <div class="travaux-bar-segment segment-remaining" id="personal-bar-reste" style="width: 40%;"></div>
+              </div>
+              <div class="travaux-progress-legend">
+                <span class="legend-chip"><span class="chip-dot dot-cyan"></span> Foyer commun : <strong id="personal-leg-shared">0,00 €</strong></span>
+                <span class="legend-chip"><span class="chip-dot dot-amber"></span> Autres dépenses perso : <strong id="personal-leg-perso">0,00 €</strong></span>
+                <span class="legend-chip"><span class="chip-dot dot-emerald"></span> Reste à vivre : <strong id="personal-leg-reste">0,00 €</strong></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2-col personal-workspace-grid">
+            <div class="glass-card">
+              <div class="card-header">
+                <div>
+                  <div class="badge-amber mb-2">Dépenses Hors Compte Commun</div>
+                  <h3 class="card-title" id="personal-expenses-title">Autres Dépenses</h3>
+                  <p class="card-subtitle">Ajoutez vos frais personnels récurrents. Les montants sont modifiables en direct.</p>
+                </div>
+              </div>
+
+              <form id="personal-expense-add-form" class="personal-add-form mt-3 mb-4">
+                <div class="personal-add-row">
+                  <input type="text" id="input-personal-label" class="custom-input" placeholder="Ex : Forfait mobile, Essence, Salle de sport..." required>
+                  <select id="input-personal-category" class="custom-select">
+                    <option value="Télécoms & Abos">📱 Télécoms &amp; Abos</option>
+                    <option value="Transport & Auto">🚗 Transport &amp; Auto</option>
+                    <option value="Santé & Mutuelle">🏥 Santé &amp; Mutuelle</option>
+                    <option value="Sport & Loisirs">🏋️ Sport &amp; Loisirs</option>
+                    <option value="Achats & Perso">🛍️ Achats &amp; Perso</option>
+                    <option value="Épargne & Impôts">🏦 Épargne &amp; Impôts</option>
+                    <option value="Autres">📦 Autres</option>
+                  </select>
+                  <div style="display:flex; align-items:center; gap:4px;">
+                    <input type="number" step="0.5" min="0" id="input-personal-amount" class="custom-input font-mono" placeholder="0,00" style="width:105px; text-align:right;" required>
+                    <span class="text-dim" style="font-size:0.8rem;">€/m</span>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-sm" id="btn-add-personal-expense">+ Ajouter</button>
+                </div>
+              </form>
+
+              <div class="table-responsive">
+                <table class="custom-table personal-expenses-table">
+                  <thead>
+                    <tr>
+                      <th>Dépense Personnelle</th>
+                      <th>Catégorie</th>
+                      <th class="text-right" style="width: 150px;">Montant / Mois</th>
+                      <th class="text-center" style="width: 70px;">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="personal-expenses-tbody"></tbody>
+                  <tfoot>
+                    <tr class="tfoot-total-row" style="font-weight: 800;">
+                      <td colspan="2"><strong>TOTAL AUTRES DÉPENSES PERSO</strong></td>
+                      <td class="text-right font-mono text-amber" id="personal-table-total">0,00 €</td>
+                      <td class="text-center text-dim" style="font-size:0.75rem;" id="personal-table-annual">0 €/an</td>
+                    </tr>
+                  </tfoot>
+                </table>
               </div>
             </div>
 
-            <div class="quick-summary-box mt-6">
-              <h4 class="card-title" style="font-size:0.95rem;">À propos du calcul en temps réel</h4>
-              <p class="card-subtitle" style="line-height:1.5;">
-                Tous les curseurs et calculs sont exécutés à 60 FPS en JavaScript pur dans votre navigateur. Dès que vous déplacez un curseur sur le montant ou la date de début, le montant exact dû est recalculé instantanément et répercuté sur la part de chaque profil.
-              </p>
+            <div class="glass-card" id="personal-profile-settings-card">
+              <div class="card-header">
+                <div>
+                  <div class="badge-tag lcl-tag mb-2">⚙️ Paramètres du Compte</div>
+                  <h3 class="card-title" id="personal-settings-title">Identité &amp; Revenus</h3>
+                  <p class="card-subtitle">Personnalisez ce compte : les changements recalculent immédiatement le foyer.</p>
+                </div>
+              </div>
+              <div id="selected-profile-editor" class="mt-3"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="profile-household-panel" style="display:none;">
+          <div class="grid-2-col">
+            <div class="glass-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Vue Consolidée des Profils</h2>
+                  <p class="card-subtitle">Personnalisation des membres du foyer (Axel &amp; Ariane)</p>
+                </div>
+              </div>
+              <div class="profiles-edit-list" id="profiles-container"></div>
+            </div>
+
+            <div class="glass-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Sauvegarde &amp; Export</h2>
+                  <p class="card-subtitle">Toutes vos données restent privées et stockées dans votre navigateur</p>
+                </div>
+              </div>
+
+              <div class="data-management-zone" style="border:none; padding-top:0; margin-top:0;">
+                <p class="data-desc">
+                  Vous pouvez exporter l'intégralité de votre configuration (profils, dépenses personnelles, simulateur de prêt, package LCL, enveloppes Revolut et historique de dépenses) sous forme de fichier JSON sécurisé.
+                </p>
+
+                <div class="btn-group-wrap">
+                  <button type="button" class="btn btn-secondary" id="btn-export-json">
+                    📥 Télécharger sauvegarde JSON
+                  </button>
+                  <label class="btn btn-secondary cursor-pointer">
+                    📤 Importer un fichier JSON
+                    <input type="file" id="import-json-file" accept=".json" style="display:none;">
+                  </label>
+                  <button type="button" class="btn btn-danger" id="btn-reset-all-data">
+                    ⚠️ Réinitialiser aux données par défaut
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1858,6 +2021,6 @@
 
   </div>
 
-  <script type="module" src="app.js?v=2.3"></script>
+  <script type="module" src="app.js?v=2.4"></script>
 </body>
 </html>

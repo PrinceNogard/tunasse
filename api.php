@@ -3,6 +3,10 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/bootstrap.php';
 
+if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+    @session_start();
+}
+
 use Tunasse\Storage\JsonStore;
 use Tunasse\Finance\BudgetEngine;
 use Tunasse\Finance\TravauxEngine;
@@ -274,7 +278,10 @@ switch ($action) {
         foreach ($state['profiles'] as &$p) {
             if ($p['id'] === $pId) {
                 if (isset($input['name'])) $p['name'] = trim((string)$input['name']);
+                if (isset($input['initials'])) $p['initials'] = trim((string)$input['initials']);
                 if (isset($input['income'])) $p['income'] = (float)$input['income'];
+                if (isset($input['color'])) $p['color'] = trim((string)$input['color']);
+                if (isset($input['role'])) $p['role'] = trim((string)$input['role']);
                 break;
             }
         }
@@ -282,7 +289,96 @@ switch ($action) {
         $store->save($state);
         echo json_encode([
             'success' => true,
-            'budgets' => BudgetEngine::calculate($state)
+            'budgets' => BudgetEngine::calculate($state),
+            'personalSummary' => BudgetEngine::calculatePersonalSummary($state['profiles'] ?? [], BudgetEngine::calculate($state), $state['personalExpenses'] ?? [])
+        ]);
+        exit;
+
+    case 'switch_profile':
+        $pId = trim((string)($input['profileId'] ?? ''));
+        $validIds = array_column($state['profiles'] ?? [], 'id');
+        if ($pId === '' || !in_array($pId, $validIds, true)) {
+            echo json_encode(['success' => false, 'error' => 'Profil introuvable']);
+            exit;
+        }
+        unset($_SESSION['is_logged_out']);
+        $_SESSION['current_profile_id'] = $pId;
+        if (!headers_sent()) {
+            setcookie('current_profile_id', $pId, [
+                'expires' => time() + (86400 * 365),
+                'path' => '/',
+                'httponly' => false,
+                'samesite' => 'Lax'
+            ]);
+        }
+        $state['activeProfileId'] = $pId;
+        $store->save($state);
+        echo json_encode([
+            'success' => true,
+            'activeProfileId' => $pId
+        ]);
+        exit;
+
+    case 'logout_profile':
+        $_SESSION['current_profile_id'] = '';
+        $_SESSION['is_logged_out'] = true;
+        if (!headers_sent()) {
+            setcookie('current_profile_id', '', time() - 3600, '/');
+        }
+        $state['activeProfileId'] = '';
+        $store->save($state);
+        echo json_encode([
+            'success' => true,
+            'activeProfileId' => ''
+        ]);
+        exit;
+
+    case 'save_personal_expense':
+        $itemId = trim((string)($input['id'] ?? ''));
+        $ownerId = trim((string)($input['ownerId'] ?? ($state['profiles'][0]['id'] ?? 'p1')));
+        $newItem = [
+            'id' => $itemId !== '' ? $itemId : ('pers-' . time() . '-' . rand(100, 999)),
+            'ownerId' => $ownerId,
+            'label' => trim((string)($input['label'] ?? 'Dépense personnelle')),
+            'category' => trim((string)($input['category'] ?? 'Autres')),
+            'amount' => max(0.0, (float)($input['amount'] ?? 0.0)),
+            'notes' => trim((string)($input['notes'] ?? ''))
+        ];
+        if (!isset($state['personalExpenses']) || !is_array($state['personalExpenses'])) {
+            $state['personalExpenses'] = [];
+        }
+        $found = false;
+        foreach ($state['personalExpenses'] as &$pe) {
+            if (($pe['id'] ?? '') === $newItem['id']) {
+                $pe = $newItem;
+                $found = true;
+                break;
+            }
+        }
+        unset($pe);
+        if (!$found) {
+            $state['personalExpenses'][] = $newItem;
+        }
+        $store->save($state);
+        $budgets = BudgetEngine::calculate($state);
+        echo json_encode([
+            'success' => true,
+            'item' => $newItem,
+            'personalSummary' => BudgetEngine::calculatePersonalSummary($state['profiles'] ?? [], $budgets, $state['personalExpenses'])
+        ]);
+        exit;
+
+    case 'delete_personal_expense':
+        $id = trim((string)($input['id'] ?? ''));
+        $state['personalExpenses'] = array_values(array_filter(
+            $state['personalExpenses'] ?? [],
+            fn($pe) => ($pe['id'] ?? '') !== $id
+        ));
+        $store->save($state);
+        $budgets = BudgetEngine::calculate($state);
+        echo json_encode([
+            'success' => true,
+            'personalSummary' => BudgetEngine::calculatePersonalSummary($state['profiles'] ?? [], $budgets, $state['personalExpenses'])
         ]);
         exit;
 

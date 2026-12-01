@@ -362,6 +362,41 @@ export function calculateBudgets(appState = {}) {
 }
 
 /**
+ * Calculate per-partner personal expenses and remaining disposable income
+ * @param {Array} profiles
+ * @param {Object} budgets
+ * @param {Array} personalExpenses
+ * @returns {Object}
+ */
+export function calculatePersonalSummary(profiles = [], budgets = {}, personalExpenses = []) {
+  const result = {};
+  (profiles || []).forEach((profile, idx) => {
+    const id = profile.id || `p${idx + 1}`;
+    const income = Number(profile.income) || 0;
+    const contribKey = idx === 0 ? 'p1Contrib' : 'p2Contrib';
+    const sharedTotal = Number(budgets?.[contribKey]?.total) || 0;
+
+    const items = (personalExpenses || []).filter(item => item && item.ownerId === id);
+    const personalTotal = items.reduce((sum, it) => sum + Math.max(0, Number(it.amount) || 0), 0);
+    const totalOutflow = sharedTotal + personalTotal;
+    const resteAVivre = income - totalOutflow;
+
+    result[id] = {
+      profileId: id,
+      income,
+      sharedTotal,
+      personalTotal,
+      personalAnnual: personalTotal * 12,
+      totalOutflow,
+      resteAVivre,
+      itemsCount: items.length,
+      items
+    };
+  });
+  return result;
+}
+
+/**
  * Pure lot resolution for a travaux item (by ID or keyword fallback)
  * @param {Object} item 
  * @param {Array} lots 

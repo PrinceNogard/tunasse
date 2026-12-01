@@ -15,6 +15,16 @@ const REVOLUT_FALLBACK_PALETTE = [
   '#8b5cf6', '#10b981', '#f59e0b', '#ec4899', '#a855f7', '#64748b'
 ];
 
+const PERSONAL_CATEGORY_ICONS = {
+  'Télécoms & Abos': '📱',
+  'Transport & Auto': '🚗',
+  'Santé & Mutuelle': '🏥',
+  'Sport & Loisirs': '🏋️',
+  'Achats & Perso': '🛍️',
+  'Épargne & Impôts': '🏦',
+  'Autres': '📦'
+};
+
 /**
  * Escape HTML/SVG special characters safely
  * @param {string} str
@@ -70,6 +80,7 @@ function normalizePartnerLclFlows(p1LclRaw, p2LclRaw, lclTotal, mult) {
  */
 export function buildSpendingSankeyModel(appState = {}, budgets = {}, options = {}) {
   const period = options.period === 'annual' ? 'annual' : 'monthly';
+  const includePersonal = options.includePersonal !== false;
   const mult = period === 'annual' ? 12 : 1;
   const split = budgets.split || {};
   const loan = budgets.loan || {};
@@ -84,8 +95,19 @@ export function buildSpendingSankeyModel(appState = {}, budgets = {}, options = 
     .filter(env => (Number(env.budget) || 0) > 0)
     .sort((a, b) => (Number(b.budget) || 0) - (Number(a.budget) || 0));
 
+  const personalItems = includePersonal
+    ? (appState.personalExpenses || [])
+        .filter(pe => (Number(pe.amount) || 0) > 0)
+        .sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0))
+    : [];
+
+  const p1PersItems = personalItems.filter(pe => pe.ownerId === (p1.id || 'p1'));
+  const p2PersItems = personalItems.filter(pe => pe.ownerId === (p2.id || 'p2'));
+
   const lclTotal = lclItems.reduce((acc, it) => acc + (Number(it.amount) || 0), 0);
   const revTotal = revEnvelopes.reduce((acc, env) => acc + (Number(env.budget) || 0), 0);
+  const p1PersTotal = p1PersItems.reduce((acc, it) => acc + (Number(it.amount) || 0), 0) * mult;
+  const p2PersTotal = p2PersItems.reduce((acc, it) => acc + (Number(it.amount) || 0), 0) * mult;
 
   const { p1Lcl, p2Lcl } = normalizePartnerLclFlows(split.p1Lcl || 0, split.p2Lcl || 0, lclTotal, mult);
   const p1Rev = Math.max(0, split.p1Rev || 0) * mult;
@@ -99,8 +121,8 @@ export function buildSpendingSankeyModel(appState = {}, budgets = {}, options = 
   const nodes = [];
   const links = [];
 
-  const p1Value = p1Lcl + p1Rev + p1LoanVal;
-  const p2Value = p2Lcl + p2Rev + p2LoanVal;
+  const p1Value = p1Lcl + p1Rev + p1LoanVal + p1PersTotal;
+  const p2Value = p2Lcl + p2Rev + p2LoanVal + p2PersTotal;
   const totalValue = p1Value + p2Value;
 
   if (p1Value > 0) {
@@ -119,6 +141,12 @@ export function buildSpendingSankeyModel(appState = {}, budgets = {}, options = 
   if (directLoanVal > 0) {
     nodes.push({ id: 'acct-loan', col: 1, label: 'Prêt Familial', sublabel: 'Virement Direct', color: '#f59e0b', value: directLoanVal });
   }
+  if (p1PersTotal > 0) {
+    nodes.push({ id: 'acct-pers-p1', col: 1, label: `Perso ${p1.name || 'P1'}`, sublabel: 'Autres Dépenses', color: '#06b6d4', value: p1PersTotal });
+  }
+  if (p2PersTotal > 0) {
+    nodes.push({ id: 'acct-pers-p2', col: 1, label: `Perso ${p2.name || 'P2'}`, sublabel: 'Autres Dépenses', color: '#ec4899', value: p2PersTotal });
+  }
 
   if (p1Lcl > 0) links.push({ source: 'p1', target: 'acct-lcl', value: p1Lcl });
   if (p2Lcl > 0) links.push({ source: 'p2', target: 'acct-lcl', value: p2Lcl });
@@ -126,6 +154,8 @@ export function buildSpendingSankeyModel(appState = {}, budgets = {}, options = 
   if (p2Rev > 0) links.push({ source: 'p2', target: 'acct-rev', value: p2Rev });
   if (p1LoanVal > 0) links.push({ source: 'p1', target: 'acct-loan', value: p1LoanVal });
   if (p2LoanVal > 0) links.push({ source: 'p2', target: 'acct-loan', value: p2LoanVal });
+  if (p1PersTotal > 0) links.push({ source: 'p1', target: 'acct-pers-p1', value: p1PersTotal });
+  if (p2PersTotal > 0) links.push({ source: 'p2', target: 'acct-pers-p2', value: p2PersTotal });
 
   lclItems.forEach((it, idx) => {
     const val = (Number(it.amount) || 0) * mult;
@@ -172,7 +202,37 @@ export function buildSpendingSankeyModel(appState = {}, budgets = {}, options = 
     links.push({ source: 'acct-loan', target: nodeId, value: directLoanVal });
   }
 
-  return { period, mult, totalValue, nodes, links };
+  p1PersItems.forEach((pe, idx) => {
+    const val = (Number(pe.amount) || 0) * mult;
+    const nodeId = `exp-pers-p1-${pe.id || idx}`;
+    nodes.push({
+      id: nodeId,
+      col: 2,
+      label: `${pe.label || 'Dépense perso'} (${p1.initials || p1.name || 'P1'})`,
+      icon: PERSONAL_CATEGORY_ICONS[pe.category] || '📦',
+      group: `Perso ${p1.name || 'P1'}`,
+      color: '#06b6d4',
+      value: val
+    });
+    links.push({ source: 'acct-pers-p1', target: nodeId, value: val });
+  });
+
+  p2PersItems.forEach((pe, idx) => {
+    const val = (Number(pe.amount) || 0) * mult;
+    const nodeId = `exp-pers-p2-${pe.id || idx}`;
+    nodes.push({
+      id: nodeId,
+      col: 2,
+      label: `${pe.label || 'Dépense perso'} (${p2.initials || p2.name || 'P2'})`,
+      icon: PERSONAL_CATEGORY_ICONS[pe.category] || '📦',
+      group: `Perso ${p2.name || 'P2'}`,
+      color: '#ec4899',
+      value: val
+    });
+    links.push({ source: 'acct-pers-p2', target: nodeId, value: val });
+  });
+
+  return { period, includePersonal, mult, totalValue, nodes, links };
 }
 
 /**

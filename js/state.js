@@ -34,6 +34,8 @@ export const DEFAULT_STATE = {
     p1Percent: 50,
     p2Percent: 50
   },
+  activeProfileId: 'p1',
+  personalExpenses: [],
   actualTransfers: {
     p1Lcl: 760.44,
     p2Lcl: 621.56,
@@ -349,6 +351,14 @@ export function validateAndMigrateState(parsed, defaultState = DEFAULT_STATE) {
 
   if (!merged.revolutSplit || typeof merged.revolutSplit !== 'object') {
     merged.revolutSplit = JSON.parse(JSON.stringify(defaultState.revolutSplit));
+  }
+
+  if (typeof merged.activeProfileId !== 'string') {
+    merged.activeProfileId = merged.profiles[0]?.id || 'p1';
+  }
+
+  if (!Array.isArray(merged.personalExpenses)) {
+    merged.personalExpenses = [];
   }
 
   return merged;

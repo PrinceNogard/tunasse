@@ -67,4 +67,22 @@ describe('Sankey Spending Diagram Engine', () => {
     assert.ok(svgHtml.includes('Courses &amp; Alimentation'));
     assert.ok(svgHtml.includes('Mensualité Prêt Immobilier LCL'));
   });
+
+  it('includes personal expense branches per partner when includePersonal is enabled', () => {
+    const state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+    state.personalExpenses = [
+      { id: 'pers-a', ownerId: 'p1', label: 'Forfait 5G', category: 'Télécoms & Abos', amount: 25 },
+      { id: 'pers-b', ownerId: 'p2', label: 'Mutuelle', category: 'Santé & Mutuelle', amount: 45 }
+    ];
+    const budgets = calculateBudgets(state);
+
+    const withPers = buildSpendingSankeyModel(state, budgets, { period: 'monthly', includePersonal: true });
+    assert.ok(withPers.nodes.some(n => n.id === 'acct-pers-p1'));
+    assert.ok(withPers.nodes.some(n => n.id === 'acct-pers-p2'));
+    assert.ok(Math.abs(withPers.totalValue - (budgets.globalMonthlyBudget + 70)) < 0.01);
+
+    const withoutPers = buildSpendingSankeyModel(state, budgets, { period: 'monthly', includePersonal: false });
+    assert.ok(!withoutPers.nodes.some(n => n.id === 'acct-pers-p1'));
+    assert.ok(Math.abs(withoutPers.totalValue - budgets.globalMonthlyBudget) < 0.01);
+  });
 });

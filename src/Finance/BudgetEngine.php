@@ -311,4 +311,46 @@ class BudgetEngine
             ]
         ];
     }
+
+    /**
+     * Calculate per-partner personal expenses and remaining disposable income ("reste à vivre")
+     */
+    public static function calculatePersonalSummary(
+        array $profiles = [],
+        array $budgets = [],
+        array $personalExpenses = []
+    ): array {
+        $result = [];
+        foreach ($profiles as $idx => $profile) {
+            $id = (string)($profile['id'] ?? ('p' . ($idx + 1)));
+            $income = (float)($profile['income'] ?? 0.0);
+            $sharedKey = $idx === 0 ? 'p1Contrib' : 'p2Contrib';
+            $sharedTotal = (float)($budgets[$sharedKey]['total'] ?? 0.0);
+
+            $items = array_values(array_filter(
+                $personalExpenses,
+                fn($item) => (string)($item['ownerId'] ?? '') === $id
+            ));
+            $personalTotal = 0.0;
+            foreach ($items as $it) {
+                $personalTotal += max(0.0, (float)($it['amount'] ?? 0.0));
+            }
+
+            $totalMonthlyOutflow = $sharedTotal + $personalTotal;
+            $resteAVivre = $income - $totalMonthlyOutflow;
+
+            $result[$id] = [
+                'profileId' => $id,
+                'income' => $income,
+                'sharedTotal' => $sharedTotal,
+                'personalTotal' => $personalTotal,
+                'personalAnnual' => $personalTotal * 12.0,
+                'totalOutflow' => $totalMonthlyOutflow,
+                'resteAVivre' => $resteAVivre,
+                'itemsCount' => count($items),
+                'items' => $items,
+            ];
+        }
+        return $result;
+    }
 }

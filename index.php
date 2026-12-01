@@ -10,6 +10,10 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/bootstrap.php';
 
+if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+    @session_start();
+}
+
 use Tunasse\Storage\JsonStore;
 use Tunasse\Finance\BudgetEngine;
 use Tunasse\Finance\TravauxEngine;
@@ -19,9 +23,21 @@ use Tunasse\Finance\LoanCalculator;
 $store = new JsonStore();
 $state = $store->load();
 
+// Resolve active profile (Domus-style session/cookie + state fallback)
+$isLoggedOut = !empty($_SESSION['is_logged_out']);
+if ($isLoggedOut) {
+    $activeProfileId = '';
+} else {
+    $cookieId = isset($_COOKIE['current_profile_id']) ? (string)$_COOKIE['current_profile_id'] : '';
+    $sessionId = isset($_SESSION['current_profile_id']) ? (string)$_SESSION['current_profile_id'] : '';
+    $activeProfileId = $sessionId !== '' ? $sessionId : ($cookieId !== '' ? $cookieId : (string)($state['activeProfileId'] ?? ($state['profiles'][0]['id'] ?? 'p1')));
+}
+$state['activeProfileId'] = $activeProfileId;
+
 // 2. Compute domain financial logic via PHP engines
 $budgets = BudgetEngine::calculate($state);
 $travaux = TravauxEngine::calculate($state);
+$personalSummary = BudgetEngine::calculatePersonalSummary($state['profiles'] ?? [], $budgets, $state['personalExpenses'] ?? []);
 
 $simulator = LoanCalculator::calculate($state['simulator'] ?? []);
 

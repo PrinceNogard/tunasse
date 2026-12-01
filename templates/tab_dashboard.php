@@ -168,6 +168,9 @@ $recentExpenses = array_slice(array_reverse($state['expenses'] ?? []), 0, 8);
               <p class="card-subtitle">Visualisez en un coup d'œil tout ce que vous dépensez : des partenaires vers chaque compte et poste de dépense</p>
             </div>
             <div class="sankey-controls">
+              <button type="button" class="btn btn-primary btn-sm sankey-personal-toggle active" id="btn-sankey-toggle-personal" aria-pressed="true" title="Afficher ou masquer les dépenses personnelles des profils">
+                👤 + Dépenses Perso
+              </button>
               <div class="sankey-period-toggle" role="group" aria-label="Période du diagramme de Sankey">
                 <button type="button" class="btn btn-primary btn-sm sankey-period-btn active" data-period="monthly" id="btn-sankey-monthly">Mensuel</button>
                 <button type="button" class="btn btn-secondary btn-sm sankey-period-btn" data-period="annual" id="btn-sankey-annual">Annuel (×12)</button>

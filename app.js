@@ -15,6 +15,7 @@ import {
   calculateTravauxMetrics,
   calculateLclRatios,
   calculateRevolutRatios,
+  calculatePersonalSummary,
   resolveItemLot,
   computeElapsedMonths
 } from './js/finance.js';
@@ -36,7 +37,8 @@ import {
 import {
   buildSpendingSankeyModel,
   computeSankeyLayout,
-  renderSankeySvgHtml
+  renderSankeySvgHtml,
+  escapeSvgText
 } from './js/sankey.js';
 
 // ============================================================
@@ -48,6 +50,10 @@ let saveTimeout = null;
 let isUserModified = false;
 let isHydratedFromServer = (typeof window !== 'undefined' && !!window.__INITIAL_STATE__);
 let sankeyPeriod = 'monthly';
+let sankeyIncludePersonal = true;
+let selectedProfileSubpage = (appState.activeProfileId && appState.activeProfileId !== '')
+  ? appState.activeProfileId
+  : (appState.profiles?.[0]?.id || 'p1');
 
 function syncBackend() {
   if (!isUserModified || !isHydratedFromServer) return;
@@ -1245,44 +1251,329 @@ function renderRecentExpensesTable() {
   });
 }
 
-function renderProfilesTab() {
-  const container = document.getElementById('profiles-container');
-  if (!container) return;
-  container.innerHTML = '';
+const PERSONAL_CAT_ICONS = {
+  'Télécoms & Abos': '📱',
+  'Transport & Auto': '🚗',
+  'Santé & Mutuelle': '🏥',
+  'Sport & Loisirs': '🏋️',
+  'Achats & Perso': '🛍️',
+  'Épargne & Impôts': '🏦',
+  'Autres': '📦'
+};
 
-  (appState.profiles || []).forEach((p, idx) => {
-    const card = document.createElement('div');
-    card.className = 'profile-edit-card';
-    card.innerHTML = `
-      <div class="profile-edit-header">
-        <div style="display:flex; align-items:center; gap:12px;">
-          <div class="profile-avatar-large" style="background:${p.color};">
-            ${p.initials || p.name.slice(0, 2).toUpperCase()}
+function getActiveProfileObj() {
+  const activeId = appState.activeProfileId || '';
+  if (!activeId) return null;
+  return (appState.profiles || []).find(p => p.id === activeId) || null;
+}
+
+function persistAccountCookieAndBackend(profileId) {
+  if (typeof document !== 'undefined') {
+    document.cookie = profileId
+      ? `current_profile_id=${encodeURIComponent(profileId)}; path=/; max-age=${86400 * 365}; SameSite=Lax`
+      : 'current_profile_id=; path=/; max-age=0; SameSite=Lax';
+  }
+  if (isHydratedFromServer && typeof fetch === 'function' && typeof window !== 'undefined' && window.location?.protocol?.startsWith('http')) {
+    const endpoint = profileId ? 'api.php?action=switch_profile' : 'api.php?action=logout_profile';
+    fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(profileId ? { profileId } : {})
+    }).catch(() => {});
+  }
+}
+
+function switchActiveAccount(profileId, openPage = false) {
+  const cleanId = profileId ? String(profileId) : '';
+  appState.activeProfileId = cleanId;
+  if (cleanId) selectedProfileSubpage = cleanId;
+  saveStateImmediate();
+  persistAccountCookieAndBackend(cleanId);
+  renderAll();
+  if (openPage && cleanId) {
+    document.getElementById('tab-btn-profiles')?.click();
+  }
+}
+
+function renderHeaderAccountSwitcher() {
+  const selectEl = document.getElementById('header-active-profile-select');
+  const avatarEl = document.getElementById('header-account-avatar');
+  const myPageBtn = document.getElementById('btn-header-my-page');
+  const active = getActiveProfileObj();
+
+  if (avatarEl) {
+    avatarEl.style.background = active ? (active.color || '#0ea5e9') : '#64748b';
+    avatarEl.textContent = active ? (active.initials || active.name.slice(0, 2).toUpperCase()) : '👤';
+  }
+  if (selectEl) {
+    const profiles = appState.profiles || [];
+    selectEl.innerHTML = [
+      ...profiles.map(p => `<option value="${escapeSvgText(p.id)}">${escapeSvgText(p.name)}</option>`),
+      '<option value="">Mode Invité</option>'
+    ].join('');
+    selectEl.value = active ? active.id : '';
+  }
+  if (myPageBtn) {
+    myPageBtn.textContent = active ? `Page ${active.name}` : 'Profils';
+  }
+}
+
+function renderProfileSessionHeader(profiles, active) {
+  const centerAvatar = document.getElementById('center-active-avatar');
+  const countBadge = document.getElementById('profiles-count-badge');
+  const sessionBar = document.getElementById('profile-session-bar');
+  const guestBanner = document.getElementById('profile-guest-banner');
+  const guestBtns = document.getElementById('guest-quick-login-buttons');
+
+  if (centerAvatar) {
+    centerAvatar.style.background = active ? (active.color || '#0ea5e9') : '#64748b';
+    centerAvatar.textContent = active ? (active.initials || active.name.slice(0, 2).toUpperCase()) : '👤';
+  }
+  if (countBadge) countBadge.textContent = `${profiles.length} profils configurés`;
+
+  if (sessionBar) {
+    sessionBar.innerHTML = active
+      ? `<div class="session-active-badge"><span class="session-dot"></span><span>Compte actif : <strong>${escapeSvgText(active.name)}</strong></span></div><button type="button" class="btn btn-secondary btn-sm" id="btn-profile-logout">🚪 Se déconnecter</button>`
+      : `<div class="session-guest-badge">⚠️ Mode Invité (Non connecté)</div>`;
+  }
+  if (guestBanner) guestBanner.style.display = active ? 'none' : 'flex';
+  if (guestBtns) {
+    guestBtns.innerHTML = profiles.map(p =>
+      `<button type="button" class="btn btn-primary btn-sm btn-quick-take-account" data-profile-id="${escapeSvgText(p.id)}">Je suis ${escapeSvgText(p.name)}</button>`
+    ).join('');
+  }
+}
+
+function renderProfilesHubGrid(profiles, activeId, personalSummary) {
+  const hubGrid = document.getElementById('profiles-hub-grid');
+  if (!hubGrid) return;
+
+  hubGrid.innerHTML = profiles.map((p, idx) => {
+    const id = p.id || `p${idx + 1}`;
+    const isActive = activeId === id;
+    const sum = personalSummary[id] || { income: Number(p.income) || 0, sharedTotal: 0, personalTotal: 0, resteAVivre: 0 };
+    const resteClass = sum.resteAVivre >= 0 ? 'text-emerald' : 'text-rose';
+    return `
+      <div class="profile-hub-card ${isActive ? 'is-active-account' : ''}" data-profile-id="${escapeSvgText(id)}">
+        <div class="profile-hub-top">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <div class="profile-avatar-large" style="background:${escapeSvgText(p.color || '#0ea5e9')}; width:44px; height:44px; font-size:0.95rem;">
+              ${escapeSvgText(p.initials || p.name.slice(0, 2).toUpperCase())}
+            </div>
+            <div>
+              <h3 style="font-size:1rem; font-weight:700; color:var(--text-main);">${escapeSvgText(p.name)}</h3>
+              <span class="profile-role-badge">${escapeSvgText(p.role || 'Membre')}</span>
+            </div>
           </div>
-          <div>
-            <h4 style="font-size:0.95rem; font-weight:700;">Profil ${idx + 1} : ${p.name}</h4>
-            <span class="profile-role-badge">${p.role || 'Membre'}</span>
+          ${isActive ? '<span class="badge-tag" style="background:rgba(16,185,129,0.16); color:#34d399;">● En cours</span>' : ''}
+        </div>
+        <div class="profile-hub-metrics">
+          <div><span class="hub-metric-label">Revenu net</span><strong class="font-mono">${formatCurrency(sum.income)}</strong></div>
+          <div><span class="hub-metric-label">Foyer commun</span><strong class="font-mono text-cyan">${formatCurrency(sum.sharedTotal)}</strong></div>
+          <div><span class="hub-metric-label">Autres dépenses</span><strong class="font-mono text-amber">${formatCurrency(sum.personalTotal)}</strong></div>
+          <div><span class="hub-metric-label">Reste à vivre</span><strong class="font-mono ${resteClass}">${formatCurrency(sum.resteAVivre)}</strong></div>
+        </div>
+        <div class="profile-hub-actions">
+          <button type="button" class="btn btn-primary btn-sm btn-open-personal-page" data-profile-id="${escapeSvgText(id)}">📄 Ouvrir ma page</button>
+          ${!isActive ? `<button type="button" class="btn btn-secondary btn-sm btn-take-account" data-profile-id="${escapeSvgText(id)}">Prendre ce compte</button>` : ''}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function renderPersonalExpensesTable(profile, items) {
+  const tbody = document.getElementById('personal-expenses-tbody');
+  if (!tbody) return;
+
+  if (!items.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-dim" style="padding:24px;">Aucune dépense personnelle ajoutée pour le moment. Utilisez le formulaire ci-dessus.</td></tr>';
+    return;
+  }
+
+  const existing = Array.from(tbody.querySelectorAll('tr[data-id]'));
+  const canReuse = existing.length === items.length && items.every(it => tbody.querySelector(`tr[data-id="${it.id}"]`));
+  if (canReuse) {
+    items.forEach(it => {
+      const input = tbody.querySelector(`tr[data-id="${it.id}"] .input-personal-expense-amount`);
+      if (input && document.activeElement !== input) input.value = Number(it.amount) || 0;
+    });
+    return;
+  }
+
+  tbody.innerHTML = items.map(it => {
+    const icon = PERSONAL_CAT_ICONS[it.category] || '📦';
+    const amt = Number(it.amount) || 0;
+    return `
+      <tr data-id="${escapeSvgText(it.id)}">
+        <td><strong style="color:var(--text-main);">${escapeSvgText(it.label)}</strong></td>
+        <td><span class="badge-tag" style="background:rgba(255,255,255,0.06); color:var(--text-muted);">${icon} ${escapeSvgText(it.category || 'Autres')}</span></td>
+        <td class="text-right">
+          <div style="display:inline-flex; align-items:center; gap:4px; justify-content:flex-end;">
+            <input type="number" step="0.5" min="0" class="input-personal-expense-amount font-mono" data-id="${escapeSvgText(it.id)}" value="${amt}">
+            <span class="text-dim">€</span>
           </div>
-        </div>
+        </td>
+        <td class="text-center">
+          <button type="button" class="btn-icon btn-delete-personal-expense" data-id="${escapeSvgText(it.id)}" title="Supprimer cette dépense personnelle">🗑️</button>
+        </td>
+      </tr>`;
+  }).join('');
+}
+
+function renderSelectedProfileEditor(profile) {
+  const editor = document.getElementById('selected-profile-editor');
+  if (!editor || !profile) return;
+  if (editor.dataset.boundId === profile.id && editor.contains(document.activeElement)) return;
+
+  editor.dataset.boundId = profile.id;
+  editor.innerHTML = `
+    <div class="form-group-row">
+      <div class="form-field">
+        <label>Prénom / Nom</label>
+        <input type="text" class="custom-input profile-name-input" data-id="${escapeSvgText(profile.id)}" value="${escapeSvgText(profile.name || '')}">
       </div>
-      <div class="form-group-row">
-        <div class="form-field">
-          <label>Prénom / Nom</label>
-          <input type="text" class="custom-input profile-name-input" data-id="${p.id}" value="${p.name}">
-        </div>
-        <div class="form-field">
-          <label>Revenu Net Mensuel (€)</label>
-          <input type="number" step="50" class="custom-input profile-income-input" data-id="${p.id}" value="${p.income || 2500}">
-        </div>
+      <div class="form-field">
+        <label>Initiales</label>
+        <input type="text" class="custom-input profile-initials-input" data-id="${escapeSvgText(profile.id)}" maxlength="3" value="${escapeSvgText(profile.initials || '')}">
       </div>
-    `;
-    container.appendChild(card);
+    </div>
+    <div class="form-group-row">
+      <div class="form-field">
+        <label>Revenu Net Mensuel (€)</label>
+        <input type="number" step="50" class="custom-input profile-income-input" data-id="${escapeSvgText(profile.id)}" value="${Number(profile.income) || 0}">
+      </div>
+      <div class="form-field">
+        <label>Couleur du thème</label>
+        <input type="color" class="custom-input profile-color-input" data-id="${escapeSvgText(profile.id)}" value="${escapeSvgText(profile.color || '#0ea5e9')}" style="height:42px; padding:2px;">
+      </div>
+    </div>
+    <div class="form-field">
+      <label>Rôle dans le foyer</label>
+      <input type="text" class="custom-input profile-role-input" data-id="${escapeSvgText(profile.id)}" value="${escapeSvgText(profile.role || 'Membre')}">
+    </div>`;
+}
+
+function renderPersonalPage(profile, summary) {
+  if (!profile || !summary) return;
+  const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+
+  const avatar = document.getElementById('personal-banner-avatar');
+  if (avatar) {
+    avatar.textContent = profile.initials || profile.name.slice(0, 2).toUpperCase();
+    avatar.style.background = profile.color || '#0ea5e9';
+  }
+  setEl('personal-banner-title', `Espace Personnel • ${profile.name}`);
+  const resteEl = document.getElementById('personal-banner-reste');
+  const kpiResteEl = document.getElementById('personal-kpi-reste');
+  const resteStr = formatCurrency(summary.resteAVivre);
+  if (resteEl) {
+    resteEl.textContent = resteStr;
+    resteEl.className = `banner-total-val ${summary.resteAVivre >= 0 ? 'text-emerald' : 'text-rose'}`;
+  }
+  if (kpiResteEl) {
+    kpiResteEl.textContent = resteStr;
+    kpiResteEl.className = `stat-value ${summary.resteAVivre >= 0 ? 'text-emerald' : 'text-rose'}`;
+  }
+  setEl('personal-banner-total-outflow', `Total engagé : ${formatCurrency(summary.totalOutflow)} / mois`);
+  setEl('personal-kpi-income', formatCurrency(summary.income));
+  setEl('personal-kpi-shared', formatCurrency(summary.sharedTotal));
+  setEl('personal-kpi-personal', formatCurrency(summary.personalTotal));
+  setEl('personal-kpi-annual', `${formatCurrency(summary.personalAnnual)} / an`);
+
+  const base = summary.income > 0 ? summary.income : Math.max(1, summary.totalOutflow);
+  const sharedPct = Math.min(100, Math.max(0, (summary.sharedTotal / base) * 100));
+  const persoPct = Math.min(100 - sharedPct, Math.max(0, (summary.personalTotal / base) * 100));
+  const restePct = Math.max(0, 100 - sharedPct - persoPct);
+  const setW = (id, pct) => { const el = document.getElementById(id); if (el) el.style.width = `${pct.toFixed(1)}%`; };
+  setW('personal-bar-shared', sharedPct);
+  setW('personal-bar-perso', persoPct);
+  setW('personal-bar-reste', restePct);
+  setEl('personal-kpi-reste-pct', `${restePct.toFixed(0)}% du revenu disponible`);
+  setEl('personal-leg-shared', formatCurrency(summary.sharedTotal));
+  setEl('personal-leg-perso', formatCurrency(summary.personalTotal));
+  setEl('personal-leg-reste', formatCurrency(summary.resteAVivre));
+
+  setEl('personal-expenses-title', `Autres Dépenses de ${profile.name}`);
+  setEl('personal-settings-title', `Identité & Revenus • ${profile.name}`);
+  setEl('personal-table-total', formatCurrency(summary.personalTotal));
+  setEl('personal-table-annual', `${formatCurrency(summary.personalAnnual)} / an`);
+
+  renderPersonalExpensesTable(profile, summary.items || []);
+  renderSelectedProfileEditor(profile);
+}
+
+function renderProfilesTab(data) {
+  const profiles = appState.profiles || [];
+  const budgets = data || calculateBudgets(appState);
+  const personalSummary = calculatePersonalSummary(profiles, budgets, appState.personalExpenses || []);
+  const active = getActiveProfileObj();
+
+  renderHeaderAccountSwitcher();
+  renderProfileSessionHeader(profiles, active);
+  renderProfilesHubGrid(profiles, active ? active.id : '', personalSummary);
+
+  const subBtns = [
+    { id: 'subtab-btn-p1', prof: profiles[0] },
+    { id: 'subtab-btn-p2', prof: profiles[1] }
+  ];
+  subBtns.forEach(({ id, prof }) => {
+    const btn = document.getElementById(id);
+    if (btn && prof) {
+      btn.dataset.subpage = prof.id;
+      btn.textContent = `👤 Page de ${prof.name}`;
+    }
   });
 
-  const r50 = document.getElementById('rule-50-50');
-  const rIncome = document.getElementById('rule-income');
-  if (r50) r50.checked = (appState.splitRule === '50');
-  if (rIncome) rIncome.checked = (appState.splitRule === 'income');
+  document.querySelectorAll('.profile-subtab-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.subpage === selectedProfileSubpage);
+  });
+
+  const personalPanel = document.getElementById('profile-personal-page-panel');
+  const householdPanel = document.getElementById('profile-household-panel');
+  if (selectedProfileSubpage === 'household') {
+    if (personalPanel) personalPanel.style.display = 'none';
+    if (householdPanel) householdPanel.style.display = 'block';
+  } else {
+    const targetProfile = profiles.find(p => p.id === selectedProfileSubpage) || profiles[0];
+    if (targetProfile) {
+      selectedProfileSubpage = targetProfile.id;
+      if (personalPanel) personalPanel.style.display = 'block';
+      if (householdPanel) householdPanel.style.display = 'none';
+      renderPersonalPage(targetProfile, personalSummary[targetProfile.id]);
+    }
+  }
+
+  const container = document.getElementById('profiles-container');
+  if (container && !(container.contains(document.activeElement))) {
+    container.innerHTML = '';
+    profiles.forEach((p, idx) => {
+      const card = document.createElement('div');
+      card.className = 'profile-edit-card';
+      card.innerHTML = `
+        <div class="profile-edit-header">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <div class="profile-avatar-large" style="background:${escapeSvgText(p.color)};">
+              ${escapeSvgText(p.initials || p.name.slice(0, 2).toUpperCase())}
+            </div>
+            <div>
+              <h4 style="font-size:0.95rem; font-weight:700;">Profil ${idx + 1} : ${escapeSvgText(p.name)}</h4>
+              <span class="profile-role-badge">${escapeSvgText(p.role || 'Membre')}</span>
+            </div>
+          </div>
+        </div>
+        <div class="form-group-row">
+          <div class="form-field">
+            <label>Prénom / Nom</label>
+            <input type="text" class="custom-input profile-name-input" data-id="${escapeSvgText(p.id)}" value="${escapeSvgText(p.name)}">
+          </div>
+          <div class="form-field">
+            <label>Revenu Net Mensuel (€)</label>
+            <input type="number" step="50" class="custom-input profile-income-input" data-id="${escapeSvgText(p.id)}" value="${p.income || 2500}">
+          </div>
+        </div>`;
+      container.appendChild(card);
+    });
+  }
 
   updateBankingStatusUI();
 }
@@ -1581,7 +1872,10 @@ function renderSpendingSankey(data, travauxMetrics) {
   const container = document.getElementById('dash-sankey-container');
   if (!container) return;
 
-  const model = buildSpendingSankeyModel(appState, data, { period: sankeyPeriod });
+  const model = buildSpendingSankeyModel(appState, data, {
+    period: sankeyPeriod,
+    includePersonal: sankeyIncludePersonal
+  });
   const layout = computeSankeyLayout(model);
   container.innerHTML = renderSankeySvgHtml(model, layout);
 
@@ -1608,6 +1902,14 @@ function renderSpendingSankey(data, travauxMetrics) {
     btn.classList.toggle('btn-secondary', !active);
     btn.classList.toggle('active', active);
   });
+
+  const persToggle = document.getElementById('btn-sankey-toggle-personal');
+  if (persToggle) {
+    persToggle.classList.toggle('btn-primary', sankeyIncludePersonal);
+    persToggle.classList.toggle('btn-secondary', !sankeyIncludePersonal);
+    persToggle.classList.toggle('active', sankeyIncludePersonal);
+    persToggle.setAttribute('aria-pressed', sankeyIncludePersonal ? 'true' : 'false');
+  }
 }
 
 function renderAll() {
@@ -1623,7 +1925,7 @@ function renderAll() {
   renderLclTab(data);
   renderRevolutTab(data);
   renderRecentExpensesTable();
-  renderProfilesTab();
+  renderProfilesTab(data);
   renderTravauxDashboardWidget(travauxMetrics);
   renderTravauxTab(travauxMetrics);
 }
@@ -1723,6 +2025,27 @@ function handleDeleteEnvelope(target) {
   }
 }
 
+function handleDeletePersonalExpense(target) {
+  const id = target.dataset.id;
+  appState.personalExpenses = (appState.personalExpenses || []).filter(pe => pe.id !== id);
+  saveStateImmediate();
+  renderAll();
+}
+
+function handleOpenPersonalPage(target) {
+  const profId = target.dataset.profileId;
+  if (profId) {
+    selectedProfileSubpage = profId;
+    renderProfilesTab();
+    document.getElementById('profiles-subtabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function handleTakeAccount(target) {
+  const profId = target.dataset.profileId;
+  if (profId) switchActiveAccount(profId);
+}
+
 const CLICK_DISPATCHERS = [
   { selector: '.btn-toggle-reimbursed', handler: handleToggleReimbursed },
   { selector: '.btn-add-subtask', handler: handleAddSubtask },
@@ -1733,7 +2056,11 @@ const CLICK_DISPATCHERS = [
   { selector: '.btn-edit-lcl', handler: handleEditLcl },
   { selector: '.btn-delete-lcl', handler: handleDeleteLcl },
   { selector: '.btn-delete-envelope', handler: handleDeleteEnvelope },
-  { selector: '.btn-delete-expense', handler: handleDeleteExpense }
+  { selector: '.btn-delete-expense', handler: handleDeleteExpense },
+  { selector: '.btn-delete-personal-expense', handler: handleDeletePersonalExpense },
+  { selector: '.btn-open-personal-page', handler: handleOpenPersonalPage },
+  { selector: '.btn-take-account, .btn-quick-take-account', handler: handleTakeAccount },
+  { selector: '#btn-profile-logout', handler: () => switchActiveAccount('') }
 ];
 
 // Travaux expense modal
@@ -1915,6 +2242,67 @@ function initApp() {
     });
   });
 
+  const btnSankeyPers = document.getElementById('btn-sankey-toggle-personal');
+  if (btnSankeyPers) {
+    btnSankeyPers.addEventListener('click', () => {
+      sankeyIncludePersonal = !sankeyIncludePersonal;
+      const data = calculateBudgets(appState);
+      const travauxMetrics = calculateTravauxMetrics(appState.travauxFund, appState.profiles, appState.splitRule);
+      renderSpendingSankey(data, travauxMetrics);
+    });
+  }
+
+  // Header Domus-style Account Switcher & Profile Subpages
+  const headerAccSelect = document.getElementById('header-active-profile-select');
+  if (headerAccSelect) {
+    headerAccSelect.addEventListener('change', (e) => {
+      switchActiveAccount(e.target.value);
+    });
+  }
+  const btnMyPage = document.getElementById('btn-header-my-page');
+  if (btnMyPage) {
+    btnMyPage.addEventListener('click', () => {
+      const active = getActiveProfileObj();
+      selectedProfileSubpage = active ? active.id : (appState.profiles?.[0]?.id || 'p1');
+      document.getElementById('tab-btn-profiles')?.click();
+      renderProfilesTab();
+    });
+  }
+  document.querySelectorAll('.profile-subtab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      selectedProfileSubpage = btn.dataset.subpage || 'p1';
+      renderProfilesTab();
+    });
+  });
+
+  const persForm = document.getElementById('personal-expense-add-form');
+  if (persForm) {
+    persForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const labelEl = document.getElementById('input-personal-label');
+      const catEl = document.getElementById('input-personal-category');
+      const amtEl = document.getElementById('input-personal-amount');
+      const label = (labelEl?.value || '').trim();
+      const amount = parseFloat(amtEl?.value) || 0;
+      if (!label) return;
+      const ownerId = selectedProfileSubpage !== 'household'
+        ? selectedProfileSubpage
+        : (appState.activeProfileId || appState.profiles?.[0]?.id || 'p1');
+      if (!Array.isArray(appState.personalExpenses)) appState.personalExpenses = [];
+      appState.personalExpenses.push({
+        id: `pers-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        ownerId,
+        label,
+        category: catEl?.value || 'Autres',
+        amount: Math.max(0, amount)
+      });
+      if (labelEl) labelEl.value = '';
+      if (amtEl) amtEl.value = '';
+      saveStateImmediate();
+      renderAll();
+    });
+  }
+
   // Profile Net Incomes, Split Rule & Actual Transfers
   document.addEventListener('input', (e) => {
     if (e.target.classList.contains('transfer-input')) {
@@ -1992,6 +2380,38 @@ function initApp() {
         renderAll();
       }
     }
+    if (e.target.classList.contains('profile-initials-input')) {
+      const p = appState.profiles.find(x => x.id === e.target.dataset.id);
+      if (p) {
+        p.initials = e.target.value.trim().toUpperCase().slice(0, 3) || p.initials;
+        saveStateDebounced();
+        renderAll();
+      }
+    }
+    if (e.target.classList.contains('profile-color-input')) {
+      const p = appState.profiles.find(x => x.id === e.target.dataset.id);
+      if (p) {
+        p.color = e.target.value || p.color;
+        saveStateDebounced();
+        renderAll();
+      }
+    }
+    if (e.target.classList.contains('profile-role-input')) {
+      const p = appState.profiles.find(x => x.id === e.target.dataset.id);
+      if (p) {
+        p.role = e.target.value.trim() || 'Membre';
+        saveStateDebounced();
+        renderAll();
+      }
+    }
+    if (e.target.classList.contains('input-personal-expense-amount')) {
+      const item = (appState.personalExpenses || []).find(it => it.id === e.target.dataset.id);
+      if (item) {
+        item.amount = Math.max(0, parseFloat(e.target.value) || 0);
+        renderAll();
+        saveStateDebounced();
+      }
+    }
     if (e.target.classList.contains('input-lcl-amount')) {
       const item = (appState.lclItems || []).find(it => it.id === e.target.dataset.id);
       if (item) {
@@ -2003,13 +2423,17 @@ function initApp() {
   });
 
   document.addEventListener('change', (e) => {
-    if (e.target.classList.contains('transfer-input') || e.target.classList.contains('input-env-budget') || e.target.classList.contains('input-lot-budget') || e.target.classList.contains('input-lcl-amount')) {
+    if (e.target.classList.contains('transfer-input') || e.target.classList.contains('input-env-budget') || e.target.classList.contains('input-lot-budget') || e.target.classList.contains('input-lcl-amount') || e.target.classList.contains('input-personal-expense-amount')) {
       if (e.target.classList.contains('input-lcl-amount')) {
         const item = (appState.lclItems || []).find(it => it.id === e.target.dataset.id);
         if (item) item.amount = parseFloat(e.target.value) || 0;
       }
+      if (e.target.classList.contains('input-personal-expense-amount')) {
+        const item = (appState.personalExpenses || []).find(it => it.id === e.target.dataset.id);
+        if (item) item.amount = Math.max(0, parseFloat(e.target.value) || 0);
+      }
       saveStateImmediate();
-      if (e.target.classList.contains('input-env-budget') || e.target.classList.contains('input-lcl-amount')) renderAll();
+      if (e.target.classList.contains('input-env-budget') || e.target.classList.contains('input-lcl-amount') || e.target.classList.contains('input-personal-expense-amount')) renderAll();
     }
   });
 
