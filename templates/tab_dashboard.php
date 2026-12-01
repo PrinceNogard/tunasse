@@ -159,6 +159,37 @@ $recentExpenses = array_slice(array_reverse($state['expenses'] ?? []), 0, 8);
           </div>
         </div>
 
+        <!-- Sankey Diagram: Complete Household Spending Flow -->
+        <div class="glass-card mt-6 sankey-card" id="dash-sankey-card">
+          <div class="card-header sankey-header">
+            <div>
+              <div class="badge-tag rev-tag mb-2">🌊 Flux Financier Global</div>
+              <h2 class="card-title">Sankey Récapitulatif des Dépenses</h2>
+              <p class="card-subtitle">Visualisez en un coup d'œil tout ce que vous dépensez : des partenaires vers chaque compte et poste de dépense</p>
+            </div>
+            <div class="sankey-controls">
+              <div class="sankey-period-toggle" role="group" aria-label="Période du diagramme de Sankey">
+                <button type="button" class="btn btn-primary btn-sm sankey-period-btn active" data-period="monthly" id="btn-sankey-monthly">Mensuel</button>
+                <button type="button" class="btn btn-secondary btn-sm sankey-period-btn" data-period="annual" id="btn-sankey-annual">Annuel (×12)</button>
+              </div>
+              <div class="sankey-total-pill font-mono" id="sankey-total-pill">
+                <?= Format::currency($budgets['totalMonthly'] ?? 0) ?> / mois
+              </div>
+            </div>
+          </div>
+
+          <div class="sankey-stage" id="dash-sankey-stage">
+            <div class="sankey-scroll-wrap" id="dash-sankey-container"></div>
+            <div class="sankey-tooltip" id="dash-sankey-tooltip" style="display:none;"></div>
+          </div>
+
+          <div class="sankey-summary-footer" id="dash-sankey-footer">
+            <span class="sankey-footer-chip"><span class="chip-dot dot-cyan"></span> LCL (Maison & Fixes) : <strong id="sankey-foot-lcl"><?= Format::currency($budgets['lclTotal'] ?? 0) ?></strong></span>
+            <span class="sankey-footer-chip"><span class="chip-dot dot-violet"></span> Revolut (Vie Courante) : <strong id="sankey-foot-rev"><?= Format::currency($budgets['revolutTotal'] ?? 0) ?></strong></span>
+            <span class="sankey-footer-chip"><span class="chip-dot dot-amber"></span> Enveloppe Travaux (Hors mensuel) : <strong id="sankey-foot-travaux"><?= Format::currency($travaux['totalSpent'] ?? 0) ?></strong> dépensés</span>
+          </div>
+        </div>
+
         <!-- Synthèse Interactive : Virements Réels vs Répartition Estimée -->
         <div class="glass-card mt-6">
           <div class="card-header">

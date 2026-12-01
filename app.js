@@ -33,6 +33,12 @@ import {
   generateTravauxCsvContent
 } from './js/travaux-ui.js';
 
+import {
+  buildSpendingSankeyModel,
+  computeSankeyLayout,
+  renderSankeySvgHtml
+} from './js/sankey.js';
+
 // ============================================================
 // 1. STATE & PERSISTENCE
 // ============================================================
@@ -41,6 +47,7 @@ let appState = loadState(STORAGE_KEY, DEFAULT_STATE);
 let saveTimeout = null;
 let isUserModified = false;
 let isHydratedFromServer = (typeof window !== 'undefined' && !!window.__INITIAL_STATE__);
+let sankeyPeriod = 'monthly';
 
 function syncBackend() {
   if (!isUserModified || !isHydratedFromServer) return;
@@ -1524,12 +1531,92 @@ function renderSimulatorView(data) {
   updateSimulatorRealtime();
 }
 
+function positionSankeyTooltip(tooltip, stage, clientX, clientY, text) {
+  if (!tooltip || !stage || !text) return;
+  tooltip.textContent = text;
+  tooltip.style.display = 'block';
+  const stageRect = stage.getBoundingClientRect();
+  const relX = clientX - stageRect.left + 12;
+  const relY = clientY - stageRect.top - 34;
+  const maxX = Math.max(8, stageRect.width - tooltip.offsetWidth - 10);
+  tooltip.style.left = `${Math.max(8, Math.min(maxX, relX))}px`;
+  tooltip.style.top = `${Math.max(6, relY)}px`;
+}
+
+function setSankeyHighlight(container, matcher) {
+  container.querySelectorAll('.sankey-link').forEach(link => {
+    const isActive = matcher ? matcher(link) : false;
+    link.classList.toggle('is-highlighted', Boolean(matcher && isActive));
+    link.classList.toggle('is-dimmed', Boolean(matcher && !isActive));
+  });
+}
+
+function bindSankeyStageInteractions(stage, container, tooltip) {
+  if (!stage || !container || stage.dataset.sankeyBound === '1') return;
+  stage.dataset.sankeyBound = '1';
+
+  stage.addEventListener('mousemove', (e) => {
+    const linkEl = e.target.closest('.sankey-link');
+    const nodeEl = !linkEl ? e.target.closest('.sankey-node') : null;
+    if (linkEl) {
+      setSankeyHighlight(container, el => el === linkEl);
+      positionSankeyTooltip(tooltip, stage, e.clientX, e.clientY, linkEl.dataset.tooltip);
+    } else if (nodeEl) {
+      const nodeId = nodeEl.dataset.id;
+      setSankeyHighlight(container, el => el.dataset.source === nodeId || el.dataset.target === nodeId);
+      positionSankeyTooltip(tooltip, stage, e.clientX, e.clientY, nodeEl.dataset.tooltip);
+    } else {
+      setSankeyHighlight(container, null);
+      if (tooltip) tooltip.style.display = 'none';
+    }
+  });
+
+  stage.addEventListener('mouseleave', () => {
+    setSankeyHighlight(container, null);
+    if (tooltip) tooltip.style.display = 'none';
+  });
+}
+
+function renderSpendingSankey(data, travauxMetrics) {
+  const container = document.getElementById('dash-sankey-container');
+  if (!container) return;
+
+  const model = buildSpendingSankeyModel(appState, data, { period: sankeyPeriod });
+  const layout = computeSankeyLayout(model);
+  container.innerHTML = renderSankeySvgHtml(model, layout);
+
+  const stage = document.getElementById('dash-sankey-stage');
+  const tooltip = document.getElementById('dash-sankey-tooltip');
+  bindSankeyStageInteractions(stage, container, tooltip);
+
+  const periodSuffix = sankeyPeriod === 'annual' ? '/ an' : '/ mois';
+  const mult = sankeyPeriod === 'annual' ? 12 : 1;
+  const setEl = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  setEl('sankey-total-pill', `${formatCurrency(model.totalValue)} ${periodSuffix}`);
+  setEl('sankey-foot-lcl', formatCurrency((data.lclTotal || 0) * mult));
+  setEl('sankey-foot-rev', formatCurrency((data.revolutBudgetTotal || 0) * mult));
+  if (travauxMetrics) {
+    setEl('sankey-foot-travaux', formatCurrency(travauxMetrics.totalSpent || 0));
+  }
+
+  document.querySelectorAll('.sankey-period-btn').forEach(btn => {
+    const active = btn.dataset.period === sankeyPeriod;
+    btn.classList.toggle('btn-primary', active);
+    btn.classList.toggle('btn-secondary', !active);
+    btn.classList.toggle('active', active);
+  });
+}
+
 function renderAll() {
   const data = calculateBudgets(appState);
   const travauxMetrics = calculateTravauxMetrics(appState.travauxFund, appState.profiles, appState.splitRule);
 
   renderSummaryStrip(data);
   renderLclVsRevolutDonut(data.lclTotal, data.revolutBudgetTotal);
+  renderSpendingSankey(data, travauxMetrics);
   renderSimulatorView(data);
   updateDashboardCoupleCards(data);
   renderTransfersComparison(data);
@@ -1818,6 +1905,15 @@ function initApp() {
   if (jumpTrv2) jumpTrv2.addEventListener('click', () => document.getElementById('tab-btn-travaux')?.click());
   const jumpTrv3 = document.getElementById('dash-travaux-card');
   if (jumpTrv3) jumpTrv3.addEventListener('click', () => document.getElementById('tab-btn-travaux')?.click());
+
+  document.querySelectorAll('.sankey-period-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      sankeyPeriod = btn.dataset.period === 'annual' ? 'annual' : 'monthly';
+      const data = calculateBudgets(appState);
+      const travauxMetrics = calculateTravauxMetrics(appState.travauxFund, appState.profiles, appState.splitRule);
+      renderSpendingSankey(data, travauxMetrics);
+    });
+  });
 
   // Profile Net Incomes, Split Rule & Actual Transfers
   document.addEventListener('input', (e) => {
