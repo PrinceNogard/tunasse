@@ -1316,6 +1316,31 @@ body {
   border-left: 3px solid #818cf8;
 }
 
+.expenses-banner {
+  border-left: 3px solid #f59e0b;
+}
+
+.expenses-tag {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+}
+
+.expenses-page-add-form {
+  display: grid;
+  grid-template-columns: 130px 1.6fr 190px 140px auto;
+  gap: 10px;
+  align-items: center;
+}
+
+@media (max-width: 960px) {
+  .expenses-page-add-form {
+    grid-template-columns: 1fr 1fr;
+  }
+  .expenses-page-add-form input[type="text"] {
+    grid-column: 1 / -1;
+  }
+}
+
 .banner-icon {
   font-size: 1.5rem;
   width: 44px;

@@ -44,6 +44,9 @@
         <button class="nav-tab" data-tab="travaux" id="tab-btn-travaux" role="tab" aria-selected="false">
           <span class="tab-text">Enveloppe Travaux</span>
         </button>
+        <button class="nav-tab" data-tab="expenses" id="tab-btn-expenses" role="tab" aria-selected="false">
+          <span class="tab-text">Dépenses Perso</span>
+        </button>
         <button class="nav-tab" data-tab="profiles" id="tab-btn-profiles" role="tab" aria-selected="false">
           <span class="tab-text">Profils</span>
         </button>
@@ -1522,6 +1525,146 @@
                   <td colspan="3" class="text-right">
                     <span class="reste-label">Reste Disponible sur l'enveloppe :</span>
                     <strong class="reste-amount text-emerald font-mono" id="tfoot-remaining-total">36 885,15 €</strong>
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= TAB: DÉPENSES PERSONNELLES (HORS COUPLE) ================= -->
+      <section class="tab-pane" id="pane-expenses">
+        <div class="section-banner expenses-banner">
+          <div class="banner-icon">🧾</div>
+          <div>
+            <h2 class="banner-title">Dépenses Personnelles &bull; Hors Couple</h2>
+            <p class="banner-desc">Suivi des charges et dépenses individuelles qui ne dépendent pas du foyer commun (forfaits, transport, mutuelle, sport, abonnements, épargne…).</p>
+          </div>
+          <div class="banner-total">
+            <span class="banner-total-label">Total Perso Foyer / Mois</span>
+            <span class="banner-total-val text-amber" id="expenses-banner-total">0,00 €</span>
+            <span class="banner-total-annual" id="expenses-banner-annual">0,00 € / an</span>
+          </div>
+        </div>
+
+        <!-- Personal Summary Comparison Card (No Couple Split) -->
+        <div class="glass-card mt-6">
+          <div class="card-header" style="align-items:flex-start;">
+            <div>
+              <div class="badge-tag expenses-tag mb-2">👤 100% Personnel &bull; Indépendant du Couple</div>
+              <h3 class="card-title">Répartition par Partenaire</h3>
+              <p class="card-subtitle">Chaque dépense personnelle reste rattachée à 100 % à son titulaire et se déduit uniquement de son reste à vivre.</p>
+            </div>
+            <div class="split-presets-group" id="expenses-filter-group" style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm expenses-filter-btn" data-filter="all" id="btn-expenses-filter-all">
+                👥 Tous
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm expenses-filter-btn" data-filter="p1" id="btn-expenses-filter-p1">
+                Axel
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm expenses-filter-btn" data-filter="p2" id="btn-expenses-filter-p2">
+                Ariane
+              </button>
+            </div>
+          </div>
+
+          <div class="grid-2-col mt-4" style="gap:20px; align-items:stretch;">
+            <div class="lcl-partner-split-box" style="display:flex; align-items:center; justify-content:space-between; padding:14px 16px; background:rgba(14,165,233,0.06); border:1px solid rgba(14,165,233,0.25); border-radius:var(--radius-sm);">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <div class="avatar-sm" id="expenses-p1-avatar" style="background:#0ea5e9; width:36px; height:36px; font-size:0.82rem; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:700;">AX</div>
+                <div>
+                  <strong style="color:var(--text-main); font-size:0.95rem;" id="expenses-p1-name">Axel</strong>
+                  <div class="text-dim" style="font-size:0.78rem;" id="expenses-p1-count">0 dépense &bull; Reste à vivre : 0,00 €</div>
+                </div>
+              </div>
+              <div class="text-right">
+                <div class="font-mono text-cyan" id="expenses-p1-total" style="font-size:1.05rem; font-weight:700;">0,00 €</div>
+                <div class="font-mono text-dim" id="expenses-p1-annual" style="font-size:0.75rem;">0,00 € / an</div>
+              </div>
+            </div>
+
+            <div class="revolut-partner-split-box" style="display:flex; align-items:center; justify-content:space-between; padding:14px 16px; background:rgba(139,92,246,0.06); border:1px solid rgba(139,92,246,0.25); border-radius:var(--radius-sm);">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <div class="avatar-sm" id="expenses-p2-avatar" style="background:#8b5cf6; width:36px; height:36px; font-size:0.82rem; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:700;">AR</div>
+                <div>
+                  <strong style="color:var(--text-main); font-size:0.95rem;" id="expenses-p2-name">Ariane</strong>
+                  <div class="text-dim" style="font-size:0.78rem;" id="expenses-p2-count">0 dépense &bull; Reste à vivre : 0,00 €</div>
+                </div>
+              </div>
+              <div class="text-right">
+                <div class="font-mono text-violet" id="expenses-p2-total" style="font-size:1.05rem; font-weight:700;">0,00 €</div>
+                <div class="font-mono text-dim" id="expenses-p2-annual" style="font-size:0.75rem;">0,00 € / an</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="travaux-progress-bar-container mt-4">
+            <div class="travaux-progress-bar">
+              <div class="travaux-bar-segment segment-axel" id="expenses-bar-p1" style="width: 50%; background:#0ea5e9;"></div>
+              <div class="travaux-bar-segment" id="expenses-bar-p2" style="width: 50%; background:#8b5cf6;"></div>
+            </div>
+            <div class="travaux-progress-legend">
+              <span class="legend-chip"><span class="chip-dot dot-cyan"></span> <span id="expenses-leg-p1-name">Axel</span> : <strong id="expenses-leg-p1-pct">50%</strong></span>
+              <span class="legend-chip"><span class="chip-dot" style="background:#8b5cf6;"></span> <span id="expenses-leg-p2-name">Ariane</span> : <strong id="expenses-leg-p2-pct">50%</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Personal Expenses Envelopes & Quick Add -->
+        <div class="glass-card mt-6">
+          <div class="card-header">
+            <div>
+              <div class="badge-tag expenses-tag mb-2">Enveloppes Individuelles</div>
+              <h3 class="card-title">Lignes de Dépenses Personnelles Mensuelles</h3>
+              <p class="card-subtitle">Ajoutez vos frais personnels et ajustez directement les montants. Synchronisé automatiquement avec chaque profil.</p>
+            </div>
+          </div>
+
+          <form id="expenses-page-add-form" class="expenses-page-add-form mt-3 mb-4">
+            <select id="input-expenses-page-profile" class="custom-select" aria-label="Titulaire">
+              <option value="p1">Axel</option>
+              <option value="p2">Ariane</option>
+            </select>
+            <input type="text" id="input-expenses-page-label" class="custom-input" placeholder="Intitulé (ex : Forfait mobile, Essence, Mutuelle, Sport…)" required>
+            <select id="input-expenses-page-category" class="custom-select" aria-label="Catégorie">
+              <option value="Télécoms & Abos">📱 Télécoms &amp; Abos</option>
+              <option value="Transport & Auto">🚗 Transport &amp; Auto</option>
+              <option value="Santé & Mutuelle">🏥 Santé &amp; Mutuelle</option>
+              <option value="Sport & Loisirs">🏋️ Sport &amp; Loisirs</option>
+              <option value="Achats & Perso">🛍️ Achats &amp; Perso</option>
+              <option value="Épargne & Impôts">🏦 Épargne &amp; Impôts</option>
+              <option value="Autres">📦 Autres</option>
+            </select>
+            <div class="personal-amount-wrap">
+              <input type="number" step="0.5" min="0" id="input-expenses-page-amount" class="custom-input font-mono" placeholder="0,00" required>
+              <span class="text-dim">€/m</span>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" id="btn-add-expenses-page">+ Ajouter</button>
+          </form>
+
+          <div class="table-responsive mt-3">
+            <table class="custom-table" id="expenses-page-table">
+              <thead>
+                <tr>
+                  <th>Dépense</th>
+                  <th>Catégorie</th>
+                  <th>Titulaire</th>
+                  <th class="text-right" style="width: 170px;">Montant / Mois</th>
+                  <th class="text-right" style="width: 130px;">Coût / An</th>
+                  <th class="text-center" style="width: 80px;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="expenses-page-tbody">
+                <!-- Populated via JS -->
+              </tbody>
+              <tfoot>
+                <tr class="tfoot-total-row" style="font-weight: 800; font-size: 0.95rem;">
+                  <td colspan="3"><strong id="expenses-page-total-label">TOTAL DÉPENSES PERSONNELLES</strong></td>
+                  <td class="text-right font-mono text-amber font-bold" id="expenses-page-total-display">0,00 €</td>
+                  <td class="text-right font-mono text-dim" id="expenses-page-annual-display">0,00 € / an</td>
+                  <td class="text-center">
+                    <span class="badge-tag expenses-tag">Perso</span>
                   </td>
                 </tr>
               </tfoot>

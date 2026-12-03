@@ -54,6 +54,7 @@ let sankeyIncludePersonal = true;
 let selectedProfileSubpage = (appState.activeProfileId && appState.activeProfileId !== '')
   ? appState.activeProfileId
   : (appState.profiles?.[0]?.id || 'p1');
+let selectedExpensesFilter = 'all';
 
 function syncBackend() {
   if (!isUserModified || !isHydratedFromServer) return;
@@ -1279,7 +1280,7 @@ function persistAccountCookieAndBackend(profileId) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(profileId ? { profileId } : {})
-    }).catch(() => {});
+    }).catch(() => { });
   }
 }
 
@@ -1449,6 +1450,143 @@ function renderPersonalPage(profile, summary, isActiveAccount) {
 
   renderPersonalExpensesTable(profile, summary.items || []);
   renderSelectedProfileEditor(profile);
+}
+
+/**
+ * Renders the dedicated Personal Expenses (hors couple) tab using appState.personalExpenses.
+ */
+function renderExpensesTab(data) {
+  const profiles = appState.profiles || [];
+  const p1 = profiles[0] || { id: 'p1', name: 'Axel', initials: 'AX', color: '#0ea5e9' };
+  const p2 = profiles[1] || { id: 'p2', name: 'Ariane', initials: 'AR', color: '#8b5cf6' };
+  const budgets = data || calculateBudgets(appState);
+  const personalSummary = calculatePersonalSummary(profiles, budgets, appState.personalExpenses || []);
+  const s1 = personalSummary[p1.id] || { personalTotal: 0, personalAnnual: 0, resteAVivre: 0, items: [] };
+  const s2 = personalSummary[p2.id] || { personalTotal: 0, personalAnnual: 0, resteAVivre: 0, items: [] };
+
+  const totalAll = s1.personalTotal + s2.personalTotal;
+  const totalAllAnnual = totalAll * 12;
+
+  const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  setEl('expenses-banner-total', formatCurrency(totalAll));
+  setEl('expenses-banner-annual', `${formatCurrency(totalAllAnnual)} / an`);
+
+  // Partner cards & filter labels
+  [
+    { idx: 1, prof: p1, sum: s1, defaultColor: '#0ea5e9' },
+    { idx: 2, prof: p2, sum: s2, defaultColor: '#8b5cf6' }
+  ].forEach(({ idx, prof, sum, defaultColor }) => {
+    const initials = prof.initials || prof.name.slice(0, 2).toUpperCase();
+    const avatar = document.getElementById(`expenses-p${idx}-avatar`);
+    if (avatar) {
+      avatar.textContent = initials;
+      avatar.style.background = prof.color || defaultColor;
+    }
+    setEl(`expenses-p${idx}-name`, prof.name);
+    setEl(`expenses-leg-p${idx}-name`, prof.name);
+    setEl(`expenses-p${idx}-total`, formatCurrency(sum.personalTotal));
+    setEl(`expenses-p${idx}-annual`, `${formatCurrency(sum.personalAnnual)} / an`);
+    const count = (sum.items || []).length;
+    setEl(`expenses-p${idx}-count`, `${count} dépense${count > 1 ? 's' : ''} • Reste à vivre : ${formatCurrency(sum.resteAVivre)}`);
+
+    const filterBtn = document.getElementById(`btn-expenses-filter-p${idx}`);
+    if (filterBtn) {
+      filterBtn.dataset.filter = prof.id;
+      filterBtn.textContent = prof.name;
+    }
+  });
+
+  // Update owner select options without losing user's current selection
+  const ownerSelect = document.getElementById('input-expenses-page-profile');
+  if (ownerSelect) {
+    const prevVal = ownerSelect.value;
+    ownerSelect.innerHTML = profiles.map(p =>
+      `<option value="${escapeSvgText(p.id)}">${escapeSvgText(p.name)}</option>`
+    ).join('');
+    if (profiles.some(p => p.id === prevVal)) ownerSelect.value = prevVal;
+  }
+
+  // Filter buttons active state
+  document.querySelectorAll('.expenses-filter-btn').forEach(btn => {
+    const isActive = btn.dataset.filter === selectedExpensesFilter;
+    btn.classList.toggle('btn-primary', isActive);
+    btn.classList.toggle('btn-secondary', !isActive);
+  });
+
+  // Comparative bar
+  const p1Pct = totalAll > 0 ? Math.round((s1.personalTotal / totalAll) * 100) : 50;
+  const p2Pct = totalAll > 0 ? (100 - p1Pct) : 50;
+  const bar1 = document.getElementById('expenses-bar-p1');
+  const bar2 = document.getElementById('expenses-bar-p2');
+  if (bar1) {
+    bar1.style.width = `${p1Pct}%`;
+    bar1.style.background = p1.color || '#0ea5e9';
+  }
+  if (bar2) {
+    bar2.style.width = `${p2Pct}%`;
+    bar2.style.background = p2.color || '#8b5cf6';
+  }
+  setEl('expenses-leg-p1-pct', `${p1Pct}% (${formatCurrency(s1.personalTotal)})`);
+  setEl('expenses-leg-p2-pct', `${p2Pct}% (${formatCurrency(s2.personalTotal)})`);
+
+  // Filtered items table
+  const allItems = appState.personalExpenses || [];
+  const filteredItems = selectedExpensesFilter === 'all'
+    ? allItems
+    : allItems.filter(it => it.ownerId === selectedExpensesFilter);
+
+  const filteredTotal = filteredItems.reduce((sum, it) => sum + (Number(it.amount) || 0), 0);
+  const activeFilterProf = profiles.find(p => p.id === selectedExpensesFilter);
+  setEl('expenses-page-total-label', activeFilterProf ? `TOTAL DÉPENSES PERSO (${activeFilterProf.name.toUpperCase()})` : 'TOTAL DÉPENSES PERSONNELLES');
+  setEl('expenses-page-total-display', formatCurrency(filteredTotal));
+  setEl('expenses-page-annual-display', `${formatCurrency(filteredTotal * 12)} / an`);
+
+  const tbody = document.getElementById('expenses-page-tbody');
+  if (!tbody) return;
+
+  if (!filteredItems.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-dim" style="padding:28px;">Aucune dépense personnelle enregistrée pour ce filtre. Utilisez le formulaire ci-dessus.</td></tr>';
+    return;
+  }
+
+  const existing = Array.from(tbody.querySelectorAll('tr[data-id]'));
+  const canReuse = existing.length === filteredItems.length && filteredItems.every(it => tbody.querySelector(`tr[data-id="${it.id}"]`));
+  if (canReuse) {
+    filteredItems.forEach(it => {
+      const input = tbody.querySelector(`tr[data-id="${it.id}"] .input-personal-expense-amount`);
+      if (input && document.activeElement !== input) input.value = Number(it.amount) || 0;
+      const annualCell = tbody.querySelector(`tr[data-id="${it.id}"] .expenses-page-row-annual`);
+      if (annualCell) annualCell.textContent = formatCurrency((Number(it.amount) || 0) * 12);
+    });
+    return;
+  }
+
+  tbody.innerHTML = filteredItems.map(it => {
+    const icon = PERSONAL_CAT_ICONS[it.category] || '📦';
+    const amt = Number(it.amount) || 0;
+    const owner = profiles.find(p => p.id === it.ownerId) || p1;
+    const ownerColor = owner.color || '#0ea5e9';
+    return `
+      <tr data-id="${escapeSvgText(it.id)}">
+        <td><strong style="color:var(--text-main);">${escapeSvgText(it.label)}</strong></td>
+        <td><span class="badge-tag" style="background:rgba(255,255,255,0.06); color:var(--text-muted);">${icon} ${escapeSvgText(it.category || 'Autres')}</span></td>
+        <td>
+          <span class="badge-tag" style="background:${escapeSvgText(ownerColor)}22; color:${escapeSvgText(ownerColor)}; border:1px solid ${escapeSvgText(ownerColor)}44;">
+            ${escapeSvgText(owner.name)}
+          </span>
+        </td>
+        <td class="text-right">
+          <div style="display:inline-flex; align-items:center; gap:4px; justify-content:flex-end;">
+            <input type="number" step="0.5" min="0" class="input-personal-expense-amount font-mono" data-id="${escapeSvgText(it.id)}" value="${amt}">
+            <span class="text-dim">€</span>
+          </div>
+        </td>
+        <td class="text-right font-mono text-dim expenses-page-row-annual">${formatCurrency(amt * 12)}</td>
+        <td class="text-center">
+          <button type="button" class="btn-icon btn-delete-personal-expense" data-id="${escapeSvgText(it.id)}" title="Supprimer cette dépense personnelle">🗑️</button>
+        </td>
+      </tr>`;
+  }).join('');
 }
 
 function renderProfilesTab(data) {
@@ -1675,7 +1813,7 @@ function renderLclVsRevolutDonut(lcl, rev) {
   const svg = document.getElementById('global-donut-svg') || document.getElementById('donut-svg');
   const legend = document.getElementById('global-donut-legend') || document.getElementById('donut-legend');
   const centerVal = document.getElementById('donut-center-total');
-  
+
   const total = lcl + rev;
   if (centerVal) {
     centerVal.textContent = formatCurrency(total);
@@ -1736,13 +1874,13 @@ function renderSimulatorView(data) {
   const lSelect = document.getElementById('select-loan-lender');
 
   if (bSelect) {
-    bSelect.innerHTML = appState.profiles.map(p => 
+    bSelect.innerHTML = appState.profiles.map(p =>
       `<option value="${p.id}" ${p.id === appState.simulator?.borrowerId ? 'selected' : ''}>${p.name}</option>`
     ).join('');
   }
 
   if (lSelect) {
-    lSelect.innerHTML = appState.profiles.map(p => 
+    lSelect.innerHTML = appState.profiles.map(p =>
       `<option value="${p.id}" ${p.id === appState.simulator?.lenderId ? 'selected' : ''}>${p.name}</option>`
     ).join('');
   }
@@ -1876,6 +2014,7 @@ function renderAll() {
   renderLclTab(data);
   renderRevolutTab(data);
   renderRecentExpensesTable();
+  renderExpensesTab(data);
   renderProfilesTab(data);
   renderTravauxDashboardWidget(travauxMetrics);
   renderTravauxTab(travauxMetrics);
@@ -2074,7 +2213,7 @@ function openTravauxModal(item = null, parentId = null) {
   const lotSelect = document.getElementById('modal-trv-lot');
   if (lotSelect) {
     const lots = appState.travauxFund?.lots || DEFAULT_STATE.travauxFund.lots;
-    lotSelect.innerHTML = lots.map(l => 
+    lotSelect.innerHTML = lots.map(l =>
       `<option value="${l.id}">${l.icon || '🔨'} ${l.name} (${formatCurrency(l.allocatedBudget)})</option>`
     ).join('');
   }
@@ -2134,7 +2273,7 @@ function initApp() {
           renderAll();
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }
 
   // Navigation Tabs
@@ -2254,6 +2393,40 @@ function initApp() {
       renderAll();
     });
   }
+
+  const expensesPageForm = document.getElementById('expenses-page-add-form');
+  if (expensesPageForm) {
+    expensesPageForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const ownerEl = document.getElementById('input-expenses-page-profile');
+      const labelEl = document.getElementById('input-expenses-page-label');
+      const catEl = document.getElementById('input-expenses-page-category');
+      const amtEl = document.getElementById('input-expenses-page-amount');
+      const label = (labelEl?.value || '').trim();
+      const amount = parseFloat(amtEl?.value) || 0;
+      if (!label) return;
+      const ownerId = ownerEl?.value || appState.profiles?.[0]?.id || 'p1';
+      if (!Array.isArray(appState.personalExpenses)) appState.personalExpenses = [];
+      appState.personalExpenses.push({
+        id: `pers-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        ownerId,
+        label,
+        category: catEl?.value || 'Autres',
+        amount: Math.max(0, amount)
+      });
+      if (labelEl) labelEl.value = '';
+      if (amtEl) amtEl.value = '';
+      saveStateImmediate();
+      renderAll();
+    });
+  }
+
+  document.querySelectorAll('.expenses-filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      selectedExpensesFilter = btn.dataset.filter || 'all';
+      renderExpensesTab();
+    });
+  });
 
   // Profile Net Incomes, Split Rule & Actual Transfers
   document.addEventListener('input', (e) => {
@@ -2419,7 +2592,7 @@ function initApp() {
 
       container.addEventListener('pointerdown', (e) => {
         isDragging = true;
-        try { container.setPointerCapture(e.pointerId); } catch (_) {}
+        try { container.setPointerCapture(e.pointerId); } catch (_) { }
         applyFn(calcPct(e.clientX), 'custom');
       });
 
@@ -2431,7 +2604,7 @@ function initApp() {
       const endDrag = (e) => {
         if (isDragging) {
           isDragging = false;
-          try { container.releasePointerCapture(e.pointerId); } catch (_) {}
+          try { container.releasePointerCapture(e.pointerId); } catch (_) { }
         }
       };
 
