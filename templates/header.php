@@ -47,22 +47,24 @@ $hubUrl = Format::hubUrl();
           <span class="tab-text">Enveloppe Travaux</span>
         </button>
         <button class="nav-tab" data-tab="profiles" id="tab-btn-profiles" role="tab" aria-selected="false">
-          <span class="tab-text">Profils &amp; Comptes</span>
+          <span class="tab-text">Profils</span>
         </button>
       </nav>
 
       <div class="header-actions">
-        <!-- Domus-style Active Account Switcher -->
-        <div class="header-account-pill" id="header-account-switcher" title="Changer de compte actif">
+        <!-- Compact Domus-style Account Switcher -->
+        <div class="header-account-pill" id="header-account-switcher" title="Compte actif (cliquer pour changer)">
           <span class="account-pill-avatar" id="header-account-avatar" style="background:<?= htmlspecialchars($activeProfile['color'] ?? '#64748b') ?>;">
             <?= htmlspecialchars($activeProfile['initials'] ?? '👤') ?>
           </span>
           <select id="header-active-profile-select" class="account-pill-select" aria-label="Compte actif">
             <option value="<?= htmlspecialchars($p1['id'] ?? 'p1') ?>" <?= $activeProfileId === ($p1['id'] ?? 'p1') ? 'selected' : '' ?>><?= htmlspecialchars($p1['name'] ?? 'Axel') ?></option>
             <option value="<?= htmlspecialchars($p2['id'] ?? 'p2') ?>" <?= $activeProfileId === ($p2['id'] ?? 'p2') ? 'selected' : '' ?>><?= htmlspecialchars($p2['name'] ?? 'Ariane') ?></option>
-            <option value="" <?= $activeProfileId === '' ? 'selected' : '' ?>>Mode Invité</option>
+            <option value="" <?= $activeProfileId === '' ? 'selected' : '' ?>>Invité</option>
           </select>
-          <button type="button" class="account-pill-page-btn" id="btn-header-my-page" title="Ouvrir ma page personnelle">Ma page</button>
+          <svg class="account-pill-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
         </div>
 
         <a href="<?= htmlspecialchars($hubUrl) ?>" class="btn btn-secondary btn-sm btn-hub" id="btn-hub-link" title="Rejoindre le Hub central des services" target="_blank" rel="noopener noreferrer">

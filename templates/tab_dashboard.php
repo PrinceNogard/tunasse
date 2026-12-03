@@ -182,7 +182,7 @@ $recentExpenses = array_slice(array_reverse($state['expenses'] ?? []), 0, 8);
           </div>
 
           <div class="sankey-stage" id="dash-sankey-stage">
-            <div class="sankey-scroll-wrap" id="dash-sankey-container"></div>
+            <div class="sankey-scroll-wrap" id="dash-sankey-container"><?= \Tunasse\Utils\SankeyRenderer::renderHtml($state, $budgets, true) ?></div>
             <div class="sankey-tooltip" id="dash-sankey-tooltip" style="display:none;"></div>
           </div>
 

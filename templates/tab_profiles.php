@@ -16,165 +16,82 @@ foreach ($profiles as $prof) {
     }
 }
 $selectedPageId = $activeProfileId !== '' ? $activeProfileId : ($p1['id'] ?? 'p1');
+$selectedSum = $personalSummary[$selectedPageId] ?? ['income' => 0.0, 'sharedTotal' => 0.0, 'personalTotal' => 0.0, 'personalAnnual' => 0.0, 'totalOutflow' => 0.0, 'resteAVivre' => 0.0];
 ?>
-      <!-- ================= TAB 5: PROFILES, ACCOUNTS & PERSONAL EXPENSES (DOMUS-STYLE) ================= -->
+      <!-- ================= TAB 5: PROFILES, ACCOUNTS & PERSONAL EXPENSES ================= -->
       <section class="tab-pane" id="pane-profiles">
-        <!-- Domus-Style Account Center Banner -->
-        <div class="glass-card mb-6">
-          <div class="card-header profiles-center-header">
-            <div style="display:flex; align-items:center; gap:14px;">
-              <div class="profile-avatar-large" id="center-active-avatar" style="background:<?= htmlspecialchars($activeProfile['color'] ?? '#64748b') ?>;">
-                <?= htmlspecialchars($activeProfile['initials'] ?? '👤') ?>
-              </div>
-              <div>
-                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                  <h2 class="card-title">Centre des Comptes &amp; Espaces Personnels</h2>
-                  <span class="badge-tag rev-tag" id="profiles-count-badge"><?= (int)count($profiles) ?> profils configurés</span>
-                </div>
-                <p class="card-subtitle">Basculez d'un compte à l'autre comme sur Domus et gérez vos autres dépenses personnelles sur votre propre page.</p>
-              </div>
-            </div>
-
-            <div class="session-status-bar" id="profile-session-bar">
-              <?php if ($activeProfile): ?>
-                <div class="session-active-badge">
-                  <span class="session-dot"></span>
-                  <span>Compte actif : <strong><?= htmlspecialchars($activeProfile['name'] ?? '') ?></strong></span>
-                </div>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-profile-logout">🚪 Se déconnecter</button>
-              <?php else: ?>
-                <div class="session-guest-badge">⚠️ Mode Invité (Non connecté)</div>
-              <?php endif; ?>
-            </div>
+        <!-- Unified Account Switcher & Sub-page Toolbar (Domus-style, zero redundancy) -->
+        <div class="accounts-toolbar glass-card mb-6">
+          <div class="profile-subpages-nav" id="profiles-subtabs" role="tablist">
+            <?php foreach ($profiles as $idx => $prof): ?>
+              <?php
+                $profId = (string)($prof['id'] ?? ('p' . ($idx + 1)));
+                $isActive = ($activeProfileId === $profId);
+                $isViewed = ($selectedPageId === $profId);
+              ?>
+              <button type="button" class="profile-subtab-btn <?= $isViewed ? 'active' : '' ?>" data-subpage="<?= htmlspecialchars($profId) ?>" id="subtab-btn-p<?= (int)$idx + 1 ?>">
+                <span class="subtab-avatar" style="background:<?= htmlspecialchars((string)($prof['color'] ?? '#0ea5e9')) ?>;"><?= htmlspecialchars((string)($prof['initials'] ?? '')) ?></span>
+                <span><?= htmlspecialchars((string)($prof['name'] ?? '')) ?></span>
+                <?php if ($isActive): ?><span class="subtab-active-dot" title="Compte actif"></span><?php endif; ?>
+              </button>
+            <?php endforeach; ?>
+            <button type="button" class="profile-subtab-btn" data-subpage="household" id="subtab-btn-household">
+              <span>⚙️ Foyer &amp; Banque</span>
+            </button>
           </div>
 
-          <!-- Guest Quick Login Banner -->
-          <div class="guest-login-banner mt-4" id="profile-guest-banner" style="display: <?= $activeProfile ? 'none' : 'flex' ?>;">
-            <div style="display:flex; align-items:center; gap:12px;">
-              <span style="font-size:1.7rem;">🔑</span>
-              <div>
-                <strong style="font-size:0.9rem; color:#fde68a;">Vous êtes actuellement en Mode Invité</strong>
-                <div style="font-size:0.78rem; color:rgba(253,230,138,0.8);">Prenez votre compte en un clic pour accéder directement à votre espace de dépenses.</div>
-              </div>
-            </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <div class="session-status-bar" id="profile-session-bar">
+            <?php if ($activeProfile): ?>
+              <span class="session-label">Connecté : <strong><?= htmlspecialchars((string)($activeProfile['name'] ?? '')) ?></strong></span>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-profile-logout">Déconnexion</button>
+            <?php else: ?>
+              <span class="session-guest-text">Mode Invité :</span>
               <?php foreach ($profiles as $prof): ?>
                 <button type="button" class="btn btn-primary btn-sm btn-quick-take-account" data-profile-id="<?= htmlspecialchars((string)($prof['id'] ?? '')) ?>">
                   Je suis <?= htmlspecialchars((string)($prof['name'] ?? '')) ?>
                 </button>
               <?php endforeach; ?>
-            </div>
-          </div>
-
-          <!-- Hub Cards for Quick Switch & Dedicated Page Open -->
-          <div class="profiles-hub-grid mt-4" id="profiles-hub-grid">
-            <?php foreach ($profiles as $idx => $prof): ?>
-              <?php
-                $profId = (string)($prof['id'] ?? ('p' . ($idx + 1)));
-                $isActive = ($activeProfileId === $profId);
-                $sum = $personalSummary[$profId] ?? ['income' => (float)($prof['income'] ?? 0), 'sharedTotal' => 0.0, 'personalTotal' => 0.0, 'resteAVivre' => 0.0];
-              ?>
-              <div class="profile-hub-card <?= $isActive ? 'is-active-account' : '' ?>" data-profile-id="<?= htmlspecialchars($profId) ?>">
-                <div class="profile-hub-top">
-                  <div style="display:flex; align-items:center; gap:12px;">
-                    <div class="profile-avatar-large" style="background:<?= htmlspecialchars((string)($prof['color'] ?? '#0ea5e9')) ?>; width:44px; height:44px; font-size:0.95rem;">
-                      <?= htmlspecialchars((string)($prof['initials'] ?? '')) ?>
-                    </div>
-                    <div>
-                      <h3 style="font-size:1rem; font-weight:700; color:var(--text-main);"><?= htmlspecialchars((string)($prof['name'] ?? '')) ?></h3>
-                      <span class="profile-role-badge"><?= htmlspecialchars((string)($prof['role'] ?? 'Membre')) ?></span>
-                    </div>
-                  </div>
-                  <?php if ($isActive): ?>
-                    <span class="badge-tag" style="background:rgba(16,185,129,0.16); color:#34d399;">● En cours</span>
-                  <?php endif; ?>
-                </div>
-
-                <div class="profile-hub-metrics">
-                  <div>
-                    <span class="hub-metric-label">Revenu net</span>
-                    <strong class="font-mono"><?= Format::currency($sum['income']) ?></strong>
-                  </div>
-                  <div>
-                    <span class="hub-metric-label">Foyer commun</span>
-                    <strong class="font-mono text-cyan"><?= Format::currency($sum['sharedTotal']) ?></strong>
-                  </div>
-                  <div>
-                    <span class="hub-metric-label">Autres dépenses</span>
-                    <strong class="font-mono text-amber"><?= Format::currency($sum['personalTotal']) ?></strong>
-                  </div>
-                  <div>
-                    <span class="hub-metric-label">Reste à vivre</span>
-                    <strong class="font-mono <?= $sum['resteAVivre'] >= 0 ? 'text-emerald' : 'text-rose' ?>"><?= Format::currency($sum['resteAVivre']) ?></strong>
-                  </div>
-                </div>
-
-                <div class="profile-hub-actions">
-                  <button type="button" class="btn btn-primary btn-sm btn-open-personal-page" data-profile-id="<?= htmlspecialchars($profId) ?>">
-                    📄 Ouvrir ma page
-                  </button>
-                  <?php if (!$isActive): ?>
-                    <button type="button" class="btn btn-secondary btn-sm btn-take-account" data-profile-id="<?= htmlspecialchars($profId) ?>">
-                      Prendre ce compte
-                    </button>
-                  <?php endif; ?>
-                </div>
-              </div>
-            <?php endforeach; ?>
+            <?php endif; ?>
           </div>
         </div>
 
-        <!-- Dedicated Sub-Pages Switcher: Axel / Ariane / Household Settings -->
-        <div class="profile-subpages-nav mb-6" id="profiles-subtabs" role="tablist">
-          <button type="button" class="profile-subtab-btn <?= $selectedPageId === ($p1['id'] ?? 'p1') ? 'active' : '' ?>" data-subpage="<?= htmlspecialchars((string)($p1['id'] ?? 'p1')) ?>" id="subtab-btn-p1">
-            👤 Page de <?= htmlspecialchars((string)($p1['name'] ?? 'Axel')) ?>
-          </button>
-          <button type="button" class="profile-subtab-btn <?= $selectedPageId === ($p2['id'] ?? 'p2') ? 'active' : '' ?>" data-subpage="<?= htmlspecialchars((string)($p2['id'] ?? 'p2')) ?>" id="subtab-btn-p2">
-            👤 Page d'<?= htmlspecialchars((string)($p2['name'] ?? 'Ariane')) ?>
-          </button>
-          <button type="button" class="profile-subtab-btn" data-subpage="household" id="subtab-btn-household">
-            ⚙️ Foyer, Banque DSP2 &amp; Sauvegardes
-          </button>
-        </div>
-
-        <!-- PERSONAL PAGE PANEL (1 DEDICATED PAGE PER PARTNER) -->
+        <!-- PERSONAL PAGE PANEL (1 CLEAN DEDICATED PAGE PER PARTNER) -->
         <div id="profile-personal-page-panel">
-          <!-- Partner Personal Banner + Reste à vivre -->
-          <div class="section-banner personal-banner mb-6" id="personal-page-banner">
-            <div class="banner-icon" id="personal-banner-avatar">AX</div>
-            <div>
-              <h2 class="banner-title" id="personal-banner-title">Espace Personnel • <?= htmlspecialchars((string)($p1['name'] ?? 'Axel')) ?></h2>
-              <p class="banner-desc" id="personal-banner-desc">Suivez vos dépenses personnelles mensuelles (téléphone, transport, abonnements, épargne…) et calculez votre reste à vivre exact après votre part foyer.</p>
-            </div>
-            <div class="banner-total">
-              <span class="banner-total-label">Reste à Vivre Mensuel</span>
-              <span class="banner-total-val text-emerald" id="personal-banner-reste"><?= Format::currency($personalSummary[$selectedPageId]['resteAVivre'] ?? 0) ?></span>
-              <span class="banner-total-annual" id="personal-banner-total-outflow">Total engagé : <?= Format::currency($personalSummary[$selectedPageId]['totalOutflow'] ?? 0) ?> / mois</span>
-            </div>
-          </div>
-
-          <!-- Personal KPI & Allocation Bar -->
-          <div class="glass-card mb-6">
-            <div class="personal-kpi-grid" id="personal-kpi-grid">
-              <div class="travaux-dash-stat">
-                <span class="stat-label">Revenu Net Mensuel</span>
-                <span class="stat-value" id="personal-kpi-income"><?= Format::currency($personalSummary[$selectedPageId]['income'] ?? 0) ?></span>
-                <span class="stat-subtext">Base mensuelle nette</span>
+          <!-- Single Unified Personal Summary Card -->
+          <div class="glass-card personal-summary-card mb-6">
+            <div class="personal-summary-head">
+              <div style="display:flex; align-items:center; gap:14px;">
+                <div class="profile-avatar-large" id="personal-banner-avatar" style="background:<?= htmlspecialchars((string)($p1['color'] ?? '#0ea5e9')) ?>;">
+                  <?= htmlspecialchars((string)($p1['initials'] ?? 'AX')) ?>
+                </div>
+                <div>
+                  <h2 class="card-title" id="personal-banner-title">Espace de <?= htmlspecialchars((string)($p1['name'] ?? 'Axel')) ?></h2>
+                  <p class="card-subtitle" id="personal-banner-desc">Vos charges communes, vos autres dépenses personnelles et votre reste à vivre mensuel.</p>
+                </div>
               </div>
-              <div class="travaux-dash-stat">
+              <div id="personal-account-action-slot"></div>
+            </div>
+
+            <div class="personal-kpi-grid mt-4" id="personal-kpi-grid">
+              <div class="personal-kpi-cell">
+                <span class="stat-label">Revenu Net Mensuel</span>
+                <span class="stat-value" id="personal-kpi-income"><?= Format::currency($selectedSum['income']) ?></span>
+                <span class="stat-subtext">Base mensuelle</span>
+              </div>
+              <div class="personal-kpi-cell">
                 <span class="stat-label">Part Foyer Commun</span>
-                <span class="stat-value text-cyan" id="personal-kpi-shared"><?= Format::currency($personalSummary[$selectedPageId]['sharedTotal'] ?? 0) ?></span>
+                <span class="stat-value text-cyan" id="personal-kpi-shared"><?= Format::currency($selectedSum['sharedTotal']) ?></span>
                 <span class="stat-subtext">LCL + Revolut + Prêt</span>
               </div>
-              <div class="travaux-dash-stat">
+              <div class="personal-kpi-cell">
                 <span class="stat-label">Autres Dépenses Perso</span>
-                <span class="stat-value text-amber" id="personal-kpi-personal"><?= Format::currency($personalSummary[$selectedPageId]['personalTotal'] ?? 0) ?></span>
-                <span class="stat-subtext" id="personal-kpi-annual"><?= Format::currency($personalSummary[$selectedPageId]['personalAnnual'] ?? 0) ?> / an</span>
+                <span class="stat-value text-amber" id="personal-kpi-personal"><?= Format::currency($selectedSum['personalTotal']) ?></span>
+                <span class="stat-subtext" id="personal-kpi-annual"><?= Format::currency($selectedSum['personalAnnual']) ?> / an</span>
               </div>
-              <div class="travaux-dash-stat">
+              <div class="personal-kpi-cell">
                 <span class="stat-label">Reste à Vivre Net</span>
-                <span class="stat-value text-emerald" id="personal-kpi-reste"><?= Format::currency($personalSummary[$selectedPageId]['resteAVivre'] ?? 0) ?></span>
-                <span class="stat-subtext" id="personal-kpi-reste-pct">Disponible après charges</span>
+                <span class="stat-value text-emerald" id="personal-kpi-reste"><?= Format::currency($selectedSum['resteAVivre']) ?></span>
+                <span class="stat-subtext" id="personal-kpi-reste-pct">Disponible</span>
               </div>
             </div>
 
@@ -185,28 +102,26 @@ $selectedPageId = $activeProfileId !== '' ? $activeProfileId : ($p1['id'] ?? 'p1
                 <div class="travaux-bar-segment segment-remaining" id="personal-bar-reste" style="width: 40%;"></div>
               </div>
               <div class="travaux-progress-legend">
-                <span class="legend-chip"><span class="chip-dot dot-cyan"></span> Foyer commun : <strong id="personal-leg-shared">0,00 €</strong></span>
-                <span class="legend-chip"><span class="chip-dot dot-amber"></span> Autres dépenses perso : <strong id="personal-leg-perso">0,00 €</strong></span>
-                <span class="legend-chip"><span class="chip-dot dot-emerald"></span> Reste à vivre : <strong id="personal-leg-reste">0,00 €</strong></span>
+                <span class="legend-chip"><span class="chip-dot dot-cyan"></span> Foyer : <strong id="personal-leg-shared"><?= Format::currency($selectedSum['sharedTotal']) ?></strong></span>
+                <span class="legend-chip"><span class="chip-dot dot-amber"></span> Perso : <strong id="personal-leg-perso"><?= Format::currency($selectedSum['personalTotal']) ?></strong></span>
+                <span class="legend-chip"><span class="chip-dot dot-emerald"></span> Reste à vivre : <strong id="personal-leg-reste"><?= Format::currency($selectedSum['resteAVivre']) ?></strong></span>
               </div>
             </div>
           </div>
 
           <div class="grid-2-col personal-workspace-grid">
-            <!-- Left: Personal Expenses Table & Inline Add -->
+            <!-- Left: Personal Expenses Table & 2-row Add Form -->
             <div class="glass-card">
               <div class="card-header">
                 <div>
-                  <div class="badge-amber mb-2">Dépenses Hors Compte Commun</div>
                   <h3 class="card-title" id="personal-expenses-title">Autres Dépenses de <?= htmlspecialchars((string)($p1['name'] ?? 'Axel')) ?></h3>
-                  <p class="card-subtitle">Ajoutez vos frais personnels récurrents. Les montants sont modifiables en direct.</p>
+                  <p class="card-subtitle">Frais personnels hors compte commun (téléphone, transport, mutuelle, sport, épargne…)</p>
                 </div>
               </div>
 
-              <!-- Quick Inline Add Form -->
               <form id="personal-expense-add-form" class="personal-add-form mt-3 mb-4">
-                <div class="personal-add-row">
-                  <input type="text" id="input-personal-label" class="custom-input" placeholder="Ex : Forfait mobile, Essence, Salle de sport..." required>
+                <input type="text" id="input-personal-label" class="custom-input" placeholder="Intitulé (ex : Forfait mobile, Essence, Salle de sport…)" required>
+                <div class="personal-add-row-2">
                   <select id="input-personal-category" class="custom-select">
                     <option value="Télécoms & Abos">📱 Télécoms &amp; Abos</option>
                     <option value="Transport & Auto">🚗 Transport &amp; Auto</option>
@@ -216,9 +131,9 @@ $selectedPageId = $activeProfileId !== '' ? $activeProfileId : ($p1['id'] ?? 'p1
                     <option value="Épargne & Impôts">🏦 Épargne &amp; Impôts</option>
                     <option value="Autres">📦 Autres</option>
                   </select>
-                  <div style="display:flex; align-items:center; gap:4px;">
-                    <input type="number" step="0.5" min="0" id="input-personal-amount" class="custom-input font-mono" placeholder="0,00" style="width:105px; text-align:right;" required>
-                    <span class="text-dim" style="font-size:0.8rem;">€/m</span>
+                  <div class="personal-amount-wrap">
+                    <input type="number" step="0.5" min="0" id="input-personal-amount" class="custom-input font-mono" placeholder="0,00" required>
+                    <span class="text-dim">€/m</span>
                   </div>
                   <button type="submit" class="btn btn-primary btn-sm" id="btn-add-personal-expense">+ Ajouter</button>
                 </div>
@@ -228,10 +143,10 @@ $selectedPageId = $activeProfileId !== '' ? $activeProfileId : ($p1['id'] ?? 'p1
                 <table class="custom-table personal-expenses-table">
                   <thead>
                     <tr>
-                      <th>Dépense Personnelle</th>
+                      <th>Dépense</th>
                       <th>Catégorie</th>
-                      <th class="text-right" style="width: 150px;">Montant / Mois</th>
-                      <th class="text-center" style="width: 70px;">Action</th>
+                      <th class="text-right" style="width: 145px;">Montant / Mois</th>
+                      <th class="text-center" style="width: 56px;"></th>
                     </tr>
                   </thead>
                   <tbody id="personal-expenses-tbody">
@@ -240,10 +155,10 @@ $selectedPageId = $activeProfileId !== '' ? $activeProfileId : ($p1['id'] ?? 'p1
                     </tr>
                   </tbody>
                   <tfoot>
-                    <tr class="tfoot-total-row" style="font-weight: 800;">
-                      <td colspan="2"><strong>TOTAL AUTRES DÉPENSES PERSO</strong></td>
+                    <tr class="tfoot-total-row" style="font-weight: 700;">
+                      <td colspan="2"><strong>TOTAL DÉPENSES PERSO</strong></td>
                       <td class="text-right font-mono text-amber" id="personal-table-total">0,00 €</td>
-                      <td class="text-center text-dim" style="font-size:0.75rem;" id="personal-table-annual">0 €/an</td>
+                      <td class="text-right font-mono text-dim" style="font-size:0.76rem; white-space:nowrap;" id="personal-table-annual">0 €/an</td>
                     </tr>
                   </tfoot>
                 </table>
@@ -254,9 +169,8 @@ $selectedPageId = $activeProfileId !== '' ? $activeProfileId : ($p1['id'] ?? 'p1
             <div class="glass-card" id="personal-profile-settings-card">
               <div class="card-header">
                 <div>
-                  <div class="badge-tag lcl-tag mb-2">⚙️ Paramètres du Compte</div>
-                  <h3 class="card-title" id="personal-settings-title">Identité &amp; Revenus • <?= htmlspecialchars((string)($p1['name'] ?? 'Axel')) ?></h3>
-                  <p class="card-subtitle">Personnalisez ce compte : les changements recalculent immédiatement le foyer.</p>
+                  <h3 class="card-title" id="personal-settings-title">Paramètres • <?= htmlspecialchars((string)($p1['name'] ?? 'Axel')) ?></h3>
+                  <p class="card-subtitle">Les changements recalculent instantanément le budget du foyer et le reste à vivre.</p>
                 </div>
               </div>
               <div id="selected-profile-editor" class="mt-3"></div>
@@ -267,27 +181,23 @@ $selectedPageId = $activeProfileId !== '' ? $activeProfileId : ($p1['id'] ?? 'p1
         <!-- HOUSEHOLD, BANKING & BACKUP PANEL -->
         <div id="profile-household-panel" style="display:none;">
           <div class="grid-2-col">
-            <!-- Profiles Generic Quick List -->
             <div class="glass-card">
               <div class="card-header">
                 <div>
                   <h2 class="card-title">Vue Consolidée des Profils</h2>
-                  <p class="card-subtitle">Édition rapide des deux membres du foyer (<?= htmlspecialchars((string)($p1['name'] ?? 'Axel')) ?> &amp; <?= htmlspecialchars((string)($p2['name'] ?? 'Ariane')) ?>)</p>
+                  <p class="card-subtitle">Édition rapide des deux membres du foyer</p>
                 </div>
               </div>
               <div class="profiles-edit-list" id="profiles-container"></div>
             </div>
 
-            <!-- Automated Banking Integration (DSP2) -->
             <div class="glass-card mb-4">
               <div class="card-header">
                 <div>
-                  <h2 class="card-title">Synchronisation Bancaire Automatique (DSP2)</h2>
-                  <p class="card-subtitle">Connexion en temps réel aux comptes LCL &amp; Revolut via l'API Open Banking GoCardless</p>
+                  <h2 class="card-title">Synchronisation Bancaire (DSP2)</h2>
+                  <p class="card-subtitle">Connexion Open Banking GoCardless aux comptes LCL &amp; Revolut</p>
                 </div>
-                <button class="btn btn-secondary btn-sm" id="btn-open-banking-config">
-                  ⚙️ Configurer l'API
-                </button>
+                <button class="btn btn-secondary btn-sm" id="btn-open-banking-config">⚙️ Configurer</button>
               </div>
 
               <div class="banking-sync-dashboard mt-3">
@@ -301,9 +211,7 @@ $selectedPageId = $activeProfileId !== '' ? $activeProfileId : ($p1['id'] ?? 'p1
                           <span style="font-size:0.75rem; color:var(--text-dim);" id="banking-status-lcl">Non connecté</span>
                         </div>
                       </div>
-                      <button type="button" class="btn btn-secondary btn-sm" id="btn-connect-lcl">
-                        Connecter LCL
-                      </button>
+                      <button type="button" class="btn btn-secondary btn-sm" id="btn-connect-lcl">Connecter</button>
                     </div>
                   </div>
 
@@ -316,50 +224,38 @@ $selectedPageId = $activeProfileId !== '' ? $activeProfileId : ($p1['id'] ?? 'p1
                           <span style="font-size:0.75rem; color:var(--text-dim);" id="banking-status-revolut">Non connecté</span>
                         </div>
                       </div>
-                      <button type="button" class="btn btn-secondary btn-sm" id="btn-connect-revolut">
-                        Connecter Revolut
-                      </button>
+                      <button type="button" class="btn btn-secondary btn-sm" id="btn-connect-revolut">Connecter</button>
                     </div>
                   </div>
                 </div>
 
                 <div class="banking-sync-actions" style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; background:rgba(255,255,255,0.02); border:1px solid var(--border-subtle); border-radius:8px;">
                   <div style="font-size:0.8rem; color:var(--text-muted);">
-                    Dernière synchronisation automatique : <strong class="font-mono text-cyan" id="banking-last-sync-display">Jamais</strong>
+                    Dernière synchro : <strong class="font-mono text-cyan" id="banking-last-sync-display">Jamais</strong>
                   </div>
-                  <button type="button" class="btn btn-primary btn-sm" id="btn-trigger-bank-sync">
-                    ⟳ Synchroniser maintenant
-                  </button>
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-trigger-bank-sync">⟳ Synchroniser</button>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Data Management & Backups -->
           <div class="glass-card mt-6">
             <div class="card-header">
               <div>
                 <h2 class="card-title">Sauvegarde &amp; Export PHP</h2>
-                <p class="card-subtitle">Données sécurisées et persistées sur le serveur dans <code>data/app_state.json</code></p>
+                <p class="card-subtitle">Données persistées sur le serveur dans <code>data/app_state.json</code></p>
               </div>
             </div>
 
             <div class="data-management-zone" style="border:none; padding-top:0; margin-top:0;">
-              <p class="data-desc">
-                Vous pouvez exporter l'intégralité de votre configuration (profils, dépenses personnelles, simulateur de prêt familial, package LCL, enveloppes Revolut et tableau des travaux 50 000 €) sous forme de fichier JSON sécurisé.
-              </p>
-
+              <p class="data-desc">Exportez l'intégralité de votre configuration (profils, dépenses perso, prêt familial, LCL, Revolut et travaux).</p>
               <div class="btn-group-wrap">
-                <a href="api.php?action=export_json" class="btn btn-secondary" id="btn-export-json">
-                  📥 Télécharger sauvegarde JSON
-                </a>
+                <a href="api.php?action=export_json" class="btn btn-secondary" id="btn-export-json">📥 Télécharger JSON</a>
                 <label class="btn btn-secondary cursor-pointer">
-                  📤 Importer un fichier JSON
+                  📤 Importer JSON
                   <input type="file" id="import-json-file" accept=".json" style="display:none;">
                 </label>
-                <button type="button" class="btn btn-danger" id="btn-reset-all-data">
-                  ⚠️ Réinitialiser aux données par défaut
-                </button>
+                <button type="button" class="btn btn-danger" id="btn-reset-all-data">⚠️ Réinitialiser</button>
               </div>
             </div>
           </div>

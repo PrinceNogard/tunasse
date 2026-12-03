@@ -1298,7 +1298,6 @@ function switchActiveAccount(profileId, openPage = false) {
 function renderHeaderAccountSwitcher() {
   const selectEl = document.getElementById('header-active-profile-select');
   const avatarEl = document.getElementById('header-account-avatar');
-  const myPageBtn = document.getElementById('btn-header-my-page');
   const active = getActiveProfileObj();
 
   if (avatarEl) {
@@ -1309,76 +1308,24 @@ function renderHeaderAccountSwitcher() {
     const profiles = appState.profiles || [];
     selectEl.innerHTML = [
       ...profiles.map(p => `<option value="${escapeSvgText(p.id)}">${escapeSvgText(p.name)}</option>`),
-      '<option value="">Mode Invité</option>'
+      '<option value="">Invité</option>'
     ].join('');
     selectEl.value = active ? active.id : '';
-  }
-  if (myPageBtn) {
-    myPageBtn.textContent = active ? `Page ${active.name}` : 'Profils';
   }
 }
 
 function renderProfileSessionHeader(profiles, active) {
-  const centerAvatar = document.getElementById('center-active-avatar');
-  const countBadge = document.getElementById('profiles-count-badge');
   const sessionBar = document.getElementById('profile-session-bar');
-  const guestBanner = document.getElementById('profile-guest-banner');
-  const guestBtns = document.getElementById('guest-quick-login-buttons');
+  if (!sessionBar) return;
 
-  if (centerAvatar) {
-    centerAvatar.style.background = active ? (active.color || '#0ea5e9') : '#64748b';
-    centerAvatar.textContent = active ? (active.initials || active.name.slice(0, 2).toUpperCase()) : '👤';
-  }
-  if (countBadge) countBadge.textContent = `${profiles.length} profils configurés`;
-
-  if (sessionBar) {
-    sessionBar.innerHTML = active
-      ? `<div class="session-active-badge"><span class="session-dot"></span><span>Compte actif : <strong>${escapeSvgText(active.name)}</strong></span></div><button type="button" class="btn btn-secondary btn-sm" id="btn-profile-logout">🚪 Se déconnecter</button>`
-      : `<div class="session-guest-badge">⚠️ Mode Invité (Non connecté)</div>`;
-  }
-  if (guestBanner) guestBanner.style.display = active ? 'none' : 'flex';
-  if (guestBtns) {
-    guestBtns.innerHTML = profiles.map(p =>
+  if (active) {
+    sessionBar.innerHTML = `<span class="session-label">Connecté : <strong>${escapeSvgText(active.name)}</strong></span><button type="button" class="btn btn-secondary btn-sm" id="btn-profile-logout">Déconnexion</button>`;
+  } else {
+    const quickBtns = profiles.map(p =>
       `<button type="button" class="btn btn-primary btn-sm btn-quick-take-account" data-profile-id="${escapeSvgText(p.id)}">Je suis ${escapeSvgText(p.name)}</button>`
     ).join('');
+    sessionBar.innerHTML = `<span class="session-guest-text">Mode Invité :</span>${quickBtns}`;
   }
-}
-
-function renderProfilesHubGrid(profiles, activeId, personalSummary) {
-  const hubGrid = document.getElementById('profiles-hub-grid');
-  if (!hubGrid) return;
-
-  hubGrid.innerHTML = profiles.map((p, idx) => {
-    const id = p.id || `p${idx + 1}`;
-    const isActive = activeId === id;
-    const sum = personalSummary[id] || { income: Number(p.income) || 0, sharedTotal: 0, personalTotal: 0, resteAVivre: 0 };
-    const resteClass = sum.resteAVivre >= 0 ? 'text-emerald' : 'text-rose';
-    return `
-      <div class="profile-hub-card ${isActive ? 'is-active-account' : ''}" data-profile-id="${escapeSvgText(id)}">
-        <div class="profile-hub-top">
-          <div style="display:flex; align-items:center; gap:12px;">
-            <div class="profile-avatar-large" style="background:${escapeSvgText(p.color || '#0ea5e9')}; width:44px; height:44px; font-size:0.95rem;">
-              ${escapeSvgText(p.initials || p.name.slice(0, 2).toUpperCase())}
-            </div>
-            <div>
-              <h3 style="font-size:1rem; font-weight:700; color:var(--text-main);">${escapeSvgText(p.name)}</h3>
-              <span class="profile-role-badge">${escapeSvgText(p.role || 'Membre')}</span>
-            </div>
-          </div>
-          ${isActive ? '<span class="badge-tag" style="background:rgba(16,185,129,0.16); color:#34d399;">● En cours</span>' : ''}
-        </div>
-        <div class="profile-hub-metrics">
-          <div><span class="hub-metric-label">Revenu net</span><strong class="font-mono">${formatCurrency(sum.income)}</strong></div>
-          <div><span class="hub-metric-label">Foyer commun</span><strong class="font-mono text-cyan">${formatCurrency(sum.sharedTotal)}</strong></div>
-          <div><span class="hub-metric-label">Autres dépenses</span><strong class="font-mono text-amber">${formatCurrency(sum.personalTotal)}</strong></div>
-          <div><span class="hub-metric-label">Reste à vivre</span><strong class="font-mono ${resteClass}">${formatCurrency(sum.resteAVivre)}</strong></div>
-        </div>
-        <div class="profile-hub-actions">
-          <button type="button" class="btn btn-primary btn-sm btn-open-personal-page" data-profile-id="${escapeSvgText(id)}">📄 Ouvrir ma page</button>
-          ${!isActive ? `<button type="button" class="btn btn-secondary btn-sm btn-take-account" data-profile-id="${escapeSvgText(id)}">Prendre ce compte</button>` : ''}
-        </div>
-      </div>`;
-  }).join('');
 }
 
 function renderPersonalExpensesTable(profile, items) {
@@ -1427,7 +1374,7 @@ function renderSelectedProfileEditor(profile) {
 
   editor.dataset.boundId = profile.id;
   editor.innerHTML = `
-    <div class="form-group-row">
+    <div class="profile-identity-row">
       <div class="form-field">
         <label>Prénom / Nom</label>
         <input type="text" class="custom-input profile-name-input" data-id="${escapeSvgText(profile.id)}" value="${escapeSvgText(profile.name || '')}">
@@ -1436,24 +1383,24 @@ function renderSelectedProfileEditor(profile) {
         <label>Initiales</label>
         <input type="text" class="custom-input profile-initials-input" data-id="${escapeSvgText(profile.id)}" maxlength="3" value="${escapeSvgText(profile.initials || '')}">
       </div>
+      <div class="form-field">
+        <label>Couleur</label>
+        <input type="color" class="profile-color-swatch profile-color-input" data-id="${escapeSvgText(profile.id)}" value="${escapeSvgText(profile.color || '#0ea5e9')}">
+      </div>
     </div>
-    <div class="form-group-row">
+    <div class="form-group-row mt-3">
       <div class="form-field">
         <label>Revenu Net Mensuel (€)</label>
         <input type="number" step="50" class="custom-input profile-income-input" data-id="${escapeSvgText(profile.id)}" value="${Number(profile.income) || 0}">
       </div>
       <div class="form-field">
-        <label>Couleur du thème</label>
-        <input type="color" class="custom-input profile-color-input" data-id="${escapeSvgText(profile.id)}" value="${escapeSvgText(profile.color || '#0ea5e9')}" style="height:42px; padding:2px;">
+        <label>Rôle dans le foyer</label>
+        <input type="text" class="custom-input profile-role-input" data-id="${escapeSvgText(profile.id)}" value="${escapeSvgText(profile.role || 'Membre')}">
       </div>
-    </div>
-    <div class="form-field">
-      <label>Rôle dans le foyer</label>
-      <input type="text" class="custom-input profile-role-input" data-id="${escapeSvgText(profile.id)}" value="${escapeSvgText(profile.role || 'Membre')}">
     </div>`;
 }
 
-function renderPersonalPage(profile, summary) {
+function renderPersonalPage(profile, summary, isActiveAccount) {
   if (!profile || !summary) return;
   const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
 
@@ -1462,19 +1409,21 @@ function renderPersonalPage(profile, summary) {
     avatar.textContent = profile.initials || profile.name.slice(0, 2).toUpperCase();
     avatar.style.background = profile.color || '#0ea5e9';
   }
-  setEl('personal-banner-title', `Espace Personnel • ${profile.name}`);
-  const resteEl = document.getElementById('personal-banner-reste');
+  setEl('personal-banner-title', `Espace de ${profile.name}`);
+
+  const actionSlot = document.getElementById('personal-account-action-slot');
+  if (actionSlot) {
+    actionSlot.innerHTML = isActiveAccount
+      ? '<span class="badge-tag" style="background:rgba(16,185,129,0.14); color:#34d399;">● Compte actif</span>'
+      : `<button type="button" class="btn btn-secondary btn-sm btn-take-account" data-profile-id="${escapeSvgText(profile.id)}">Prendre ce compte</button>`;
+  }
+
   const kpiResteEl = document.getElementById('personal-kpi-reste');
   const resteStr = formatCurrency(summary.resteAVivre);
-  if (resteEl) {
-    resteEl.textContent = resteStr;
-    resteEl.className = `banner-total-val ${summary.resteAVivre >= 0 ? 'text-emerald' : 'text-rose'}`;
-  }
   if (kpiResteEl) {
     kpiResteEl.textContent = resteStr;
     kpiResteEl.className = `stat-value ${summary.resteAVivre >= 0 ? 'text-emerald' : 'text-rose'}`;
   }
-  setEl('personal-banner-total-outflow', `Total engagé : ${formatCurrency(summary.totalOutflow)} / mois`);
   setEl('personal-kpi-income', formatCurrency(summary.income));
   setEl('personal-kpi-shared', formatCurrency(summary.sharedTotal));
   setEl('personal-kpi-personal', formatCurrency(summary.personalTotal));
@@ -1488,13 +1437,13 @@ function renderPersonalPage(profile, summary) {
   setW('personal-bar-shared', sharedPct);
   setW('personal-bar-perso', persoPct);
   setW('personal-bar-reste', restePct);
-  setEl('personal-kpi-reste-pct', `${restePct.toFixed(0)}% du revenu disponible`);
+  setEl('personal-kpi-reste-pct', `${restePct.toFixed(0)}% disponible`);
   setEl('personal-leg-shared', formatCurrency(summary.sharedTotal));
   setEl('personal-leg-perso', formatCurrency(summary.personalTotal));
   setEl('personal-leg-reste', formatCurrency(summary.resteAVivre));
 
   setEl('personal-expenses-title', `Autres Dépenses de ${profile.name}`);
-  setEl('personal-settings-title', `Identité & Revenus • ${profile.name}`);
+  setEl('personal-settings-title', `Paramètres • ${profile.name}`);
   setEl('personal-table-total', formatCurrency(summary.personalTotal));
   setEl('personal-table-annual', `${formatCurrency(summary.personalAnnual)} / an`);
 
@@ -1507,10 +1456,10 @@ function renderProfilesTab(data) {
   const budgets = data || calculateBudgets(appState);
   const personalSummary = calculatePersonalSummary(profiles, budgets, appState.personalExpenses || []);
   const active = getActiveProfileObj();
+  const activeId = active ? active.id : '';
 
   renderHeaderAccountSwitcher();
   renderProfileSessionHeader(profiles, active);
-  renderProfilesHubGrid(profiles, active ? active.id : '', personalSummary);
 
   const subBtns = [
     { id: 'subtab-btn-p1', prof: profiles[0] },
@@ -1520,7 +1469,9 @@ function renderProfilesTab(data) {
     const btn = document.getElementById(id);
     if (btn && prof) {
       btn.dataset.subpage = prof.id;
-      btn.textContent = `👤 Page de ${prof.name}`;
+      const initials = prof.initials || prof.name.slice(0, 2).toUpperCase();
+      const dot = prof.id === activeId ? '<span class="subtab-active-dot" title="Compte actif"></span>' : '';
+      btn.innerHTML = `<span class="subtab-avatar" style="background:${escapeSvgText(prof.color || '#0ea5e9')};">${escapeSvgText(initials)}</span><span>${escapeSvgText(prof.name)}</span>${dot}`;
     }
   });
 
@@ -1539,7 +1490,7 @@ function renderProfilesTab(data) {
       selectedProfileSubpage = targetProfile.id;
       if (personalPanel) personalPanel.style.display = 'block';
       if (householdPanel) householdPanel.style.display = 'none';
-      renderPersonalPage(targetProfile, personalSummary[targetProfile.id]);
+      renderPersonalPage(targetProfile, personalSummary[targetProfile.id], targetProfile.id === activeId);
     }
   }
 
@@ -2259,9 +2210,10 @@ function initApp() {
       switchActiveAccount(e.target.value);
     });
   }
-  const btnMyPage = document.getElementById('btn-header-my-page');
-  if (btnMyPage) {
-    btnMyPage.addEventListener('click', () => {
+  const headerAvatar = document.getElementById('header-account-avatar');
+  if (headerAvatar) {
+    headerAvatar.style.cursor = 'pointer';
+    headerAvatar.addEventListener('click', () => {
       const active = getActiveProfileObj();
       selectedProfileSubpage = active ? active.id : (appState.profiles?.[0]?.id || 'p1');
       document.getElementById('tab-btn-profiles')?.click();

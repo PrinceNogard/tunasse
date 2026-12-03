@@ -295,11 +295,11 @@ function layoutColumnNodes(colNodes, x, nodeWidth, pxPerEuro, gap, startY) {
  * @returns {Object}
  */
 export function computeSankeyLayout(model, opts = {}) {
-  const width = opts.width || 1080;
+  const width = opts.width || 1120;
   const paddingTop = 48;
-  const paddingBottom = 28;
+  const paddingBottom = 36;
   const nodeWidth = 18;
-  const colX = [175, 455, 725];
+  const colX = [170, 445, 700];
 
   if (!model || model.totalValue <= 0 || !model.nodes.length) {
     return { width, height: 320, nodes: [], links: [], totalValue: 0 };
@@ -385,7 +385,7 @@ export function renderSankeySvgHtml(model, layout) {
   const nodesHtml = layout.nodes.map(n => renderNodeSvg(n, layout.totalValue, periodSuffix)).join('');
 
   return `
-    <svg viewBox="0 0 ${layout.width} ${layout.height}" class="sankey-svg" role="img" aria-label="Diagramme de Sankey des dépenses du foyer">
+    <svg viewBox="0 0 ${layout.width} ${layout.height}" width="100%" style="display:block;width:100%;height:auto;aspect-ratio:${layout.width}/${layout.height};overflow:visible;" class="sankey-svg" role="img" aria-label="Diagramme de Sankey des dépenses du foyer">
       <defs>${defs}</defs>
       <g class="sankey-links-layer">${linksHtml}</g>
       <g class="sankey-nodes-layer">${nodesHtml}</g>
@@ -403,14 +403,14 @@ function renderNodeSvg(n, totalValue, periodSuffix) {
     const lx = n.x - 10;
     const cy = n.y + n.h / 2;
     labelHtml = `
-      <text x="${lx}" y="${(cy - 6).toFixed(1)}" text-anchor="end" class="sankey-label-title">${escapeSvgText(n.label)}</text>
-      <text x="${lx}" y="${(cy + 10).toFixed(1)}" text-anchor="end" class="sankey-label-value">${escapeSvgText(amountStr)} <tspan class="sankey-label-pct">(${pct}%)</tspan></text>`;
+      <text x="${lx}" y="${(cy - 6).toFixed(1)}" text-anchor="end" fill="#f8fafc" class="sankey-label-title">${escapeSvgText(n.label)}</text>
+      <text x="${lx}" y="${(cy + 10).toFixed(1)}" text-anchor="end" fill="#cbd5e1" class="sankey-label-value">${escapeSvgText(amountStr)} <tspan fill="#94a3b8" class="sankey-label-pct">(${pct}%)</tspan></text>`;
   } else if (n.col === 1) {
     const cx = n.x + n.w / 2;
     const ly = n.y - 10;
     labelHtml = `
-      <text x="${cx}" y="${(ly - 13).toFixed(1)}" text-anchor="middle" class="sankey-label-title">${escapeSvgText(n.label)}</text>
-      <text x="${cx}" y="${ly.toFixed(1)}" text-anchor="middle" class="sankey-label-value">${escapeSvgText(amountStr)} <tspan class="sankey-label-pct">(${pct}%)</tspan></text>`;
+      <text x="${cx}" y="${(ly - 13).toFixed(1)}" text-anchor="middle" fill="#f8fafc" class="sankey-label-title">${escapeSvgText(n.label)}</text>
+      <text x="${cx}" y="${ly.toFixed(1)}" text-anchor="middle" fill="#cbd5e1" class="sankey-label-value">${escapeSvgText(amountStr)} <tspan fill="#94a3b8" class="sankey-label-pct">(${pct}%)</tspan></text>`;
   } else {
     const lx = n.x + n.w + 12;
     const ly = n.labelY;
@@ -418,13 +418,13 @@ function renderNodeSvg(n, totalValue, periodSuffix) {
     const leader = Math.abs(ly - cy) > 4
       ? `<line x1="${n.x + n.w}" y1="${cy.toFixed(1)}" x2="${lx - 4}" y2="${ly.toFixed(1)}" stroke="${escapeSvgText(n.color)}" stroke-opacity="0.4" stroke-width="1" />`
       : '';
-    const displayTitle = `${n.icon ? n.icon + ' ' : ''}${truncateLabel(n.label, 24)}`;
+    const displayTitle = `${n.icon ? n.icon + ' ' : ''}${truncateLabel(n.label, 34)}`;
     labelHtml = `
       ${leader}
-      <text x="${lx}" y="${(ly + 4).toFixed(1)}" text-anchor="start" class="sankey-label-item">
-        <tspan class="sankey-item-name">${escapeSvgText(displayTitle)}</tspan>
-        <tspan class="sankey-item-val"> • ${escapeSvgText(amountStr)}</tspan>
-        <tspan class="sankey-label-pct"> (${pct}%)</tspan>
+      <text x="${lx}" y="${(ly + 4).toFixed(1)}" text-anchor="start" fill="#e2e8f0" class="sankey-label-item">
+        <tspan fill="#e2e8f0" class="sankey-item-name">${escapeSvgText(displayTitle)}</tspan>
+        <tspan fill="#f8fafc" class="sankey-item-val"> • ${escapeSvgText(amountStr)}</tspan>
+        <tspan fill="#94a3b8" class="sankey-label-pct"> (${pct}%)</tspan>
       </text>`;
   }
 
