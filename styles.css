@@ -306,6 +306,49 @@ body {
   background: rgba(244, 63, 94, 0.2);
 }
 
+.btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.85rem;
+  line-height: 1;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.btn-icon:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.btn-icon.btn-delete-lcl:hover,
+.btn-icon.btn-delete-travaux:hover,
+.btn-icon.btn-delete-lot:hover,
+.btn-icon.btn-delete-envelope:hover,
+.btn-icon.btn-delete-personal-expense:hover,
+.btn-icon.btn-revoke-device:hover {
+  background: rgba(244, 63, 94, 0.14);
+  border-color: rgba(244, 63, 94, 0.35);
+  color: #fda4af;
+}
+
+.actions-cell {
+  white-space: nowrap;
+}
+
+.actions-cell .btn-icon + .btn-icon {
+  margin-left: 4px;
+}
+
 /* Bank Tags */
 .bank-tag {
   font-size: 0.65rem;

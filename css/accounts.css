@@ -110,6 +110,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 14px;
   padding: 14px 16px;
   background: rgba(15, 23, 42, 0.5);
   border: 1px solid var(--border-subtle);
@@ -120,6 +121,46 @@
 .lcl-item-row:hover {
   background: rgba(26, 38, 64, 0.6);
   border-color: rgba(255, 255, 255, 0.12);
+}
+
+.lcl-item-row .item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.lcl-item-row .item-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #ffffff;
+  line-height: 1.3;
+}
+
+.lcl-item-row .item-notes {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.lcl-item-row .item-amount-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.input-lcl-amount {
+  width: 78px;
+  text-align: right;
+  font-weight: 700;
+  background: rgba(15, 22, 36, 0.8);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: #38bdf8;
+  padding: 4px 6px;
 }
 
 .lcl-item-left {
@@ -135,6 +176,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   background: rgba(14, 165, 233, 0.12);
   color: #38bdf8;
   font-size: 1.1rem;
@@ -155,6 +197,7 @@
   display: flex;
   align-items: center;
   gap: 16px;
+  flex-shrink: 0;
 }
 
 .lcl-item-price {
@@ -172,17 +215,25 @@
 }
 
 .lcl-actions-btn {
-  background: transparent;
-  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   color: var(--text-dim);
   cursor: pointer;
-  padding: 4px;
-  border-radius: 4px;
-  transition: color 0.15s;
+  border-radius: 7px;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
 }
 
 .lcl-actions-btn:hover {
-  color: #ffffff;
+  background: rgba(244, 63, 94, 0.14);
+  border-color: rgba(244, 63, 94, 0.35);
+  color: #fda4af;
 }
 
 /* LCL Split Box */
