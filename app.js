@@ -1394,10 +1394,6 @@ function renderSelectedProfileEditor(profile) {
         <label>Revenu Net Mensuel (€)</label>
         <input type="number" step="50" class="custom-input profile-income-input" data-id="${escapeSvgText(profile.id)}" value="${Number(profile.income) || 0}">
       </div>
-      <div class="form-field">
-        <label>Rôle dans le foyer</label>
-        <input type="text" class="custom-input profile-role-input" data-id="${escapeSvgText(profile.id)}" value="${escapeSvgText(profile.role || 'Membre')}">
-      </div>
     </div>`;
 }
 
@@ -1699,7 +1695,6 @@ function renderProfilesTab(data) {
             </div>
             <div>
               <h4 style="font-size:0.95rem; font-weight:700;">Profil ${idx + 1} : ${escapeSvgText(p.name)}</h4>
-              <span class="profile-role-badge">${escapeSvgText(p.role || 'Membre')}</span>
             </div>
           </div>
         </div>
@@ -2571,14 +2566,6 @@ function initApp() {
       const p = appState.profiles.find(x => x.id === e.target.dataset.id);
       if (p) {
         p.color = e.target.value || p.color;
-        saveStateDebounced();
-        renderAll();
-      }
-    }
-    if (e.target.classList.contains('profile-role-input')) {
-      const p = appState.profiles.find(x => x.id === e.target.dataset.id);
-      if (p) {
-        p.role = e.target.value.trim() || 'Membre';
         saveStateDebounced();
         renderAll();
       }
