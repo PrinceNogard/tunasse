@@ -346,11 +346,11 @@ $lots = $state['travauxLots'] ?? [];
     </div>
 
     <!-- MODAL: MASTER PIN UNLOCK (DEMO -> PRIVATE HOUSEHOLD) -->
-    <div class="modal-backdrop" id="master-unlock-modal" style="display: none;">
+    <div class="modal-backdrop" id="master-unlock-modal" style="display: none; z-index: 9999;" onclick="if(event.target === this) closeMasterUnlockModal()">
       <div class="modal-card" style="max-width: 420px;">
         <div class="modal-header">
           <h3 class="modal-title">🔑 Accès Foyer Privé</h3>
-          <button type="button" class="modal-close-btn" id="btn-close-master-unlock-modal">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-master-unlock-modal" onclick="closeMasterUnlockModal()">&times;</button>
         </div>
         <form method="POST" action="index.php" id="master-unlock-form">
           <input type="hidden" name="action" value="unlock_master_pin">
@@ -359,19 +359,34 @@ $lots = $state['travauxLots'] ?? [];
           </p>
           <div class="form-field">
             <label for="input-master-pin">Code PIN Maître</label>
-            <input type="password" name="master_pin" id="input-master-pin" inputmode="numeric" required placeholder="••••" class="custom-input font-mono" style="text-align:center; font-size:1.25rem; letter-spacing:0.25em;">
+            <input type="password" name="master_pin" id="input-master-pin" inputmode="numeric" autocomplete="current-password" required placeholder="••••" class="custom-input font-mono" style="text-align:center; font-size:1.25rem; letter-spacing:0.25em;">
           </div>
           <div class="form-field">
             <label for="input-unlock-device-name">Nom de cet appareil</label>
             <input type="text" name="device_name" id="input-unlock-device-name" required value="<?= htmlspecialchars(\Tunasse\Security\DeviceAuthService::detectDeviceName()) ?>" class="custom-input">
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-ghost" id="btn-cancel-master-unlock">Annuler</button>
+            <button type="button" class="btn btn-ghost" id="btn-cancel-master-unlock" onclick="closeMasterUnlockModal()">Annuler</button>
             <button type="submit" class="btn btn-primary" id="btn-submit-master-unlock">🔓 Déverrouiller mon foyer</button>
           </div>
         </form>
       </div>
     </div>
+    <script>
+      window.openMasterUnlockModal = function() {
+        var modal = document.getElementById('master-unlock-modal');
+        if (!modal) return;
+        modal.style.display = 'flex';
+        var pinInput = document.getElementById('input-master-pin');
+        if (pinInput) {
+          setTimeout(function() { pinInput.focus(); }, 40);
+        }
+      };
+      window.closeMasterUnlockModal = function() {
+        var modal = document.getElementById('master-unlock-modal');
+        if (modal) modal.style.display = 'none';
+      };
+    </script>
 
     <!-- MODAL: PAIR NEW DEVICE (QR CODE & MAGIC LINK) -->
     <div class="modal-backdrop" id="pairing-modal" style="display: none;">

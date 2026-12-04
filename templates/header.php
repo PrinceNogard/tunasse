@@ -34,7 +34,7 @@ $authFlash = $authFlashMap[$authMsgCode] ?? null;
         </div>
         <div class="demo-banner-actions">
           <a href="index.php?action=reset_demo" class="btn btn-secondary btn-sm" id="btn-reset-demo" title="Réinitialiser les données de démo">↺ Réinitialiser la démo</a>
-          <button type="button" class="btn btn-primary btn-sm" id="btn-open-master-unlock">🔑 Déverrouiller mon foyer</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-open-master-unlock" onclick="if(window.openMasterUnlockModal)window.openMasterUnlockModal()">🔑 Déverrouiller mon foyer</button>
         </div>
       </div>
     <?php endif; ?>

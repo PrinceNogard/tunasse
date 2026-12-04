@@ -3425,16 +3425,28 @@ function initApp() {
 
 function bindDeviceSecurityHandlers() {
   const unlockModal = document.getElementById('master-unlock-modal');
-  const openUnlock = () => { if (unlockModal) unlockModal.style.display = 'flex'; };
-  const closeUnlock = () => { if (unlockModal) unlockModal.style.display = 'none'; };
+  const openUnlock = () => {
+    if (typeof window !== 'undefined' && typeof window.openMasterUnlockModal === 'function') {
+      window.openMasterUnlockModal();
+    } else if (unlockModal) {
+      unlockModal.style.display = 'flex';
+    }
+  };
+  const closeUnlock = () => {
+    if (typeof window !== 'undefined' && typeof window.closeMasterUnlockModal === 'function') {
+      window.closeMasterUnlockModal();
+    } else if (unlockModal) {
+      unlockModal.style.display = 'none';
+    }
+  };
 
   ['btn-open-master-unlock', 'btn-devices-unlock-trigger'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.addEventListener('click', openUnlock);
+    if (el && !el.getAttribute('onclick')) el.addEventListener('click', openUnlock);
   });
   ['btn-close-master-unlock-modal', 'btn-cancel-master-unlock'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.addEventListener('click', closeUnlock);
+    if (el && !el.getAttribute('onclick')) el.addEventListener('click', closeUnlock);
   });
 
   const pairingModal = document.getElementById('pairing-modal');
