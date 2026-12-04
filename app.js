@@ -1224,26 +1224,37 @@ function renderRevolutTab(data) {
 function renderRecentExpensesTable() {
   const tbody = document.getElementById('recent-expenses-tbody');
   if (!tbody) return;
-  tbody.innerHTML = '';
 
   const recent = [...(appState.expenses || [])]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5);
 
+  const existing = Array.from(tbody.querySelectorAll('tr[data-id]'));
+  const canReuse = existing.length === recent.length && recent.every((e, i) => existing[i]?.dataset.id === e.id);
+  if (canReuse) {
+    recent.forEach(e => {
+      const descInput = tbody.querySelector(`tr[data-id="${e.id}"] .input-recent-expense-desc`);
+      if (descInput && document.activeElement !== descInput) descInput.value = e.desc || '';
+    });
+    return;
+  }
+
+  tbody.innerHTML = '';
   recent.forEach(e => {
     const isLcl = e.account === 'LCL';
     const tr = document.createElement('tr');
+    tr.dataset.id = e.id;
     tr.innerHTML = `
       <td>${formatDateFR(e.date)}</td>
-      <td><strong>${e.desc}</strong></td>
+      <td><input type="text" class="input-recent-expense-desc" data-id="${escapeSvgText(e.id)}" value="${escapeSvgText(e.desc || '')}" aria-label="Description de la dépense"></td>
       <td>
-        <span class="bank-tag ${isLcl ? 'lcl-tag' : 'rev-tag'}">${e.account}</span>
+        <span class="bank-tag ${isLcl ? 'lcl-tag' : 'rev-tag'}">${escapeSvgText(e.account)}</span>
       </td>
-      <td><span class="badge-tag" style="background: rgba(255,255,255,0.06);">${e.category}</span></td>
-      <td>${e.payer}</td>
+      <td><span class="badge-tag" style="background: rgba(255,255,255,0.06);">${escapeSvgText(e.category)}</span></td>
+      <td>${escapeSvgText(e.payer)}</td>
       <td class="text-right font-mono" style="font-weight: 700; color: ${isLcl ? '#38bdf8' : '#ffffff'};">${formatCurrency(e.amount)}</td>
       <td class="text-center">
-        <button class="delete-btn btn-delete-expense" data-id="${e.id}" title="Supprimer">
+        <button class="delete-btn btn-delete-expense" data-id="${escapeSvgText(e.id)}" title="Supprimer">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
         </button>
       </td>
@@ -1261,6 +1272,15 @@ const PERSONAL_CAT_ICONS = {
   'Épargne & Impôts': '🏦',
   'Autres': '📦'
 };
+
+function buildPersonalCategoryOptionsHtml(selectedCategory) {
+  const cats = Object.keys(PERSONAL_CAT_ICONS);
+  const current = cats.includes(selectedCategory) ? selectedCategory : 'Autres';
+  return cats.map(cat => {
+    const sel = cat === current ? 'selected' : '';
+    return `<option value="${escapeSvgText(cat)}" ${sel}>${PERSONAL_CAT_ICONS[cat]} ${escapeSvgText(cat)}</option>`;
+  }).join('');
+}
 
 function getActiveProfileObj() {
   const activeId = appState.activeProfileId || '';
@@ -1342,19 +1362,30 @@ function renderPersonalExpensesTable(profile, items) {
   const canReuse = existing.length === items.length && items.every(it => tbody.querySelector(`tr[data-id="${it.id}"]`));
   if (canReuse) {
     items.forEach(it => {
-      const input = tbody.querySelector(`tr[data-id="${it.id}"] .input-personal-expense-amount`);
+      const row = tbody.querySelector(`tr[data-id="${it.id}"]`);
+      if (!row) return;
+      const labelInput = row.querySelector('.input-personal-expense-label');
+      if (labelInput && document.activeElement !== labelInput) labelInput.value = it.label || '';
+      const catSelect = row.querySelector('.select-personal-expense-category');
+      if (catSelect && document.activeElement !== catSelect) catSelect.value = it.category || 'Autres';
+      const input = row.querySelector('.input-personal-expense-amount');
       if (input && document.activeElement !== input) input.value = Number(it.amount) || 0;
     });
     return;
   }
 
   tbody.innerHTML = items.map(it => {
-    const icon = PERSONAL_CAT_ICONS[it.category] || '📦';
     const amt = Number(it.amount) || 0;
     return `
       <tr data-id="${escapeSvgText(it.id)}">
-        <td><strong style="color:var(--text-main);">${escapeSvgText(it.label)}</strong></td>
-        <td><span class="badge-tag" style="background:rgba(255,255,255,0.06); color:var(--text-muted);">${icon} ${escapeSvgText(it.category || 'Autres')}</span></td>
+        <td>
+          <input type="text" class="input-personal-expense-label" data-id="${escapeSvgText(it.id)}" value="${escapeSvgText(it.label || '')}" placeholder="Intitulé de la dépense…" aria-label="Intitulé de la dépense">
+        </td>
+        <td>
+          <select class="select-personal-expense-category" data-id="${escapeSvgText(it.id)}" aria-label="Catégorie">
+            ${buildPersonalCategoryOptionsHtml(it.category)}
+          </select>
+        </td>
         <td class="text-right">
           <div style="display:inline-flex; align-items:center; gap:4px; justify-content:flex-end;">
             <input type="number" step="0.5" min="0" class="input-personal-expense-amount font-mono" data-id="${escapeSvgText(it.id)}" value="${amt}">
@@ -1565,23 +1596,34 @@ function renderExpensesTab(data) {
   const canReuse = existing.length === filteredItems.length && filteredItems.every(it => tbody.querySelector(`tr[data-id="${it.id}"]`));
   if (canReuse) {
     filteredItems.forEach(it => {
-      const input = tbody.querySelector(`tr[data-id="${it.id}"] .input-personal-expense-amount`);
+      const row = tbody.querySelector(`tr[data-id="${it.id}"]`);
+      if (!row) return;
+      const labelInput = row.querySelector('.input-personal-expense-label');
+      if (labelInput && document.activeElement !== labelInput) labelInput.value = it.label || '';
+      const catSelect = row.querySelector('.select-personal-expense-category');
+      if (catSelect && document.activeElement !== catSelect) catSelect.value = it.category || 'Autres';
+      const input = row.querySelector('.input-personal-expense-amount');
       if (input && document.activeElement !== input) input.value = Number(it.amount) || 0;
-      const annualCell = tbody.querySelector(`tr[data-id="${it.id}"] .expenses-page-row-annual`);
+      const annualCell = row.querySelector('.expenses-page-row-annual');
       if (annualCell) annualCell.textContent = formatCurrency((Number(it.amount) || 0) * 12);
     });
     return;
   }
 
   tbody.innerHTML = filteredItems.map(it => {
-    const icon = PERSONAL_CAT_ICONS[it.category] || '📦';
     const amt = Number(it.amount) || 0;
     const owner = profiles.find(p => p.id === it.ownerId) || p1;
     const ownerColor = owner.color || '#0ea5e9';
     return `
       <tr data-id="${escapeSvgText(it.id)}">
-        <td><strong style="color:var(--text-main);">${escapeSvgText(it.label)}</strong></td>
-        <td><span class="badge-tag" style="background:rgba(255,255,255,0.06); color:var(--text-muted);">${icon} ${escapeSvgText(it.category || 'Autres')}</span></td>
+        <td>
+          <input type="text" class="input-personal-expense-label" data-id="${escapeSvgText(it.id)}" value="${escapeSvgText(it.label || '')}" placeholder="Intitulé de la dépense…" aria-label="Intitulé de la dépense">
+        </td>
+        <td>
+          <select class="select-personal-expense-category" data-id="${escapeSvgText(it.id)}" aria-label="Catégorie">
+            ${buildPersonalCategoryOptionsHtml(it.category)}
+          </select>
+        </td>
         <td>
           <span class="badge-tag" style="background:${escapeSvgText(ownerColor)}22; color:${escapeSvgText(ownerColor)}; border:1px solid ${escapeSvgText(ownerColor)}44;">
             ${escapeSvgText(owner.name)}
@@ -2586,6 +2628,21 @@ function initApp() {
         renderAll();
       }
     }
+    if (e.target.classList.contains('input-personal-expense-label')) {
+      const item = (appState.personalExpenses || []).find(it => it.id === e.target.dataset.id);
+      if (item) {
+        item.label = e.target.value;
+        saveStateDebounced();
+        renderAll();
+      }
+    }
+    if (e.target.classList.contains('input-recent-expense-desc')) {
+      const item = (appState.expenses || []).find(ex => ex.id === e.target.dataset.id);
+      if (item) {
+        item.desc = e.target.value;
+        saveStateDebounced();
+      }
+    }
     if (e.target.classList.contains('input-personal-expense-amount')) {
       const item = (appState.personalExpenses || []).find(it => it.id === e.target.dataset.id);
       if (item) {
@@ -2605,7 +2662,16 @@ function initApp() {
   });
 
   document.addEventListener('change', (e) => {
-    if (e.target.classList.contains('transfer-input') || e.target.classList.contains('input-env-budget') || e.target.classList.contains('input-lot-budget') || e.target.classList.contains('input-lcl-amount') || e.target.classList.contains('input-personal-expense-amount')) {
+    if (
+      e.target.classList.contains('transfer-input') ||
+      e.target.classList.contains('input-env-budget') ||
+      e.target.classList.contains('input-lot-budget') ||
+      e.target.classList.contains('input-lcl-amount') ||
+      e.target.classList.contains('input-personal-expense-amount') ||
+      e.target.classList.contains('input-personal-expense-label') ||
+      e.target.classList.contains('select-personal-expense-category') ||
+      e.target.classList.contains('input-recent-expense-desc')
+    ) {
       if (e.target.classList.contains('input-lcl-amount')) {
         const item = (appState.lclItems || []).find(it => it.id === e.target.dataset.id);
         if (item) item.amount = parseFloat(e.target.value) || 0;
@@ -2614,8 +2680,32 @@ function initApp() {
         const item = (appState.personalExpenses || []).find(it => it.id === e.target.dataset.id);
         if (item) item.amount = Math.max(0, parseFloat(e.target.value) || 0);
       }
+      if (e.target.classList.contains('input-personal-expense-label')) {
+        const item = (appState.personalExpenses || []).find(it => it.id === e.target.dataset.id);
+        if (item) {
+          item.label = e.target.value.trim() || 'Dépense';
+          e.target.value = item.label;
+        }
+      }
+      if (e.target.classList.contains('select-personal-expense-category')) {
+        const item = (appState.personalExpenses || []).find(it => it.id === e.target.dataset.id);
+        if (item) item.category = e.target.value || 'Autres';
+      }
+      if (e.target.classList.contains('input-recent-expense-desc')) {
+        const item = (appState.expenses || []).find(ex => ex.id === e.target.dataset.id);
+        if (item) {
+          item.desc = e.target.value.trim() || 'Dépense';
+          e.target.value = item.desc;
+        }
+      }
       saveStateImmediate();
-      if (e.target.classList.contains('input-env-budget') || e.target.classList.contains('input-lcl-amount') || e.target.classList.contains('input-personal-expense-amount')) renderAll();
+      if (
+        e.target.classList.contains('input-env-budget') ||
+        e.target.classList.contains('input-lcl-amount') ||
+        e.target.classList.contains('input-personal-expense-amount') ||
+        e.target.classList.contains('input-personal-expense-label') ||
+        e.target.classList.contains('select-personal-expense-category')
+      ) renderAll();
     }
   });
 
@@ -3439,148 +3529,148 @@ function initApp() {
     });
   }
 
-function bindDeviceSecurityHandlers() {
-  const unlockModal = document.getElementById('master-unlock-modal');
-  const openUnlock = () => {
-    if (typeof window !== 'undefined' && typeof window.openMasterUnlockModal === 'function') {
-      window.openMasterUnlockModal();
-    } else if (unlockModal) {
-      unlockModal.style.display = 'flex';
-    }
-  };
-  const closeUnlock = () => {
-    if (typeof window !== 'undefined' && typeof window.closeMasterUnlockModal === 'function') {
-      window.closeMasterUnlockModal();
-    } else if (unlockModal) {
-      unlockModal.style.display = 'none';
-    }
-  };
-
-  ['btn-open-master-unlock', 'btn-devices-unlock-trigger'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el && !el.getAttribute('onclick')) el.addEventListener('click', openUnlock);
-  });
-  ['btn-close-master-unlock-modal', 'btn-cancel-master-unlock'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el && !el.getAttribute('onclick')) el.addEventListener('click', closeUnlock);
-  });
-
-  const pairingModal = document.getElementById('pairing-modal');
-  const openPair = document.getElementById('btn-open-pairing-modal');
-  const closePair = document.getElementById('btn-close-pairing-modal');
-  if (openPair && pairingModal) {
-    openPair.addEventListener('click', () => {
-      if (typeof window !== 'undefined' && window.__IS_DEMO_MODE__ === true) {
-        openUnlock();
-        return;
+  function bindDeviceSecurityHandlers() {
+    const unlockModal = document.getElementById('master-unlock-modal');
+    const openUnlock = () => {
+      if (typeof window !== 'undefined' && typeof window.openMasterUnlockModal === 'function') {
+        window.openMasterUnlockModal();
+      } else if (unlockModal) {
+        unlockModal.style.display = 'flex';
       }
-      const resBox = document.getElementById('pairing-result-box');
-      if (resBox) resBox.style.display = 'none';
-      pairingModal.style.display = 'flex';
-    });
-  }
-  if (closePair && pairingModal) {
-      closePair.addEventListener('click', () => { pairingModal.style.display = 'none'; });
-    }
+    };
+    const closeUnlock = () => {
+      if (typeof window !== 'undefined' && typeof window.closeMasterUnlockModal === 'function') {
+        window.closeMasterUnlockModal();
+      } else if (unlockModal) {
+        unlockModal.style.display = 'none';
+      }
+    };
 
-    const pairForm = document.getElementById('pairing-generate-form');
-    if (pairForm) {
-      pairForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const profileId = document.getElementById('pairing-profile-select')?.value || '';
-        const suggestedName = document.getElementById('pairing-suggested-name')?.value || '';
-        const res = await fetch('api.php?action=generate_pairing_token', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ profileId, suggestedName })
-        });
-        const data = await res.json();
-        if (data.success && data.pairingUrl) {
-          const qrImg = document.getElementById('pairing-qr-img');
-          const urlInput = document.getElementById('pairing-magic-url');
+    ['btn-open-master-unlock', 'btn-devices-unlock-trigger'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && !el.getAttribute('onclick')) el.addEventListener('click', openUnlock);
+    });
+    ['btn-close-master-unlock-modal', 'btn-cancel-master-unlock'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && !el.getAttribute('onclick')) el.addEventListener('click', closeUnlock);
+    });
+
+    const pairingModal = document.getElementById('pairing-modal');
+      const openPair = document.getElementById('btn-open-pairing-modal');
+      const closePair = document.getElementById('btn-close-pairing-modal');
+      if (openPair && pairingModal) {
+        openPair.addEventListener('click', () => {
+          if (typeof window !== 'undefined' && window.__IS_DEMO_MODE__ === true) {
+            openUnlock();
+            return;
+          }
           const resBox = document.getElementById('pairing-result-box');
-          if (qrImg) qrImg.src = data.qrUrl || '';
-          if (urlInput) urlInput.value = data.pairingUrl;
-          if (resBox) resBox.style.display = 'block';
-        } else {
-          alert(data.error || 'Impossible de générer le lien.');
-        }
-      });
-    }
+          if (resBox) resBox.style.display = 'none';
+          pairingModal.style.display = 'flex';
+        });
+      }
+      if (closePair && pairingModal) {
+        closePair.addEventListener('click', () => { pairingModal.style.display = 'none'; });
+      }
 
-    const copyPairBtn = document.getElementById('btn-copy-pairing-url');
-    if (copyPairBtn) {
-      copyPairBtn.addEventListener('click', () => {
-        const urlInput = document.getElementById('pairing-magic-url');
-        if (urlInput && navigator.clipboard) {
-          navigator.clipboard.writeText(urlInput.value).then(() => {
-            copyPairBtn.textContent = '✓ Copié';
-            setTimeout(() => { copyPairBtn.textContent = '📋 Copier'; }, 2000);
+      const pairForm = document.getElementById('pairing-generate-form');
+      if (pairForm) {
+        pairForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const profileId = document.getElementById('pairing-profile-select')?.value || '';
+          const suggestedName = document.getElementById('pairing-suggested-name')?.value || '';
+          const res = await fetch('api.php?action=generate_pairing_token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ profileId, suggestedName })
           });
-        }
-      });
-    }
+          const data = await res.json();
+          if (data.success && data.pairingUrl) {
+            const qrImg = document.getElementById('pairing-qr-img');
+            const urlInput = document.getElementById('pairing-magic-url');
+            const resBox = document.getElementById('pairing-result-box');
+            if (qrImg) qrImg.src = data.qrUrl || '';
+            if (urlInput) urlInput.value = data.pairingUrl;
+            if (resBox) resBox.style.display = 'block';
+          } else {
+            alert(data.error || 'Impossible de générer le lien.');
+          }
+        });
+      }
 
-    const pinForm = document.getElementById('master-pin-change-form');
-    if (pinForm) {
-      pinForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const oldPin = document.getElementById('input-old-master-pin')?.value || '';
-        const newPin = document.getElementById('input-new-master-pin')?.value || '';
-        const fb = document.getElementById('pin-change-feedback');
-        const res = await fetch('api.php?action=update_master_pin', {
+      const copyPairBtn = document.getElementById('btn-copy-pairing-url');
+      if (copyPairBtn) {
+        copyPairBtn.addEventListener('click', () => {
+          const urlInput = document.getElementById('pairing-magic-url');
+          if (urlInput && navigator.clipboard) {
+            navigator.clipboard.writeText(urlInput.value).then(() => {
+              copyPairBtn.textContent = '✓ Copié';
+              setTimeout(() => { copyPairBtn.textContent = '📋 Copier'; }, 2000);
+            });
+          }
+        });
+      }
+
+      const pinForm = document.getElementById('master-pin-change-form');
+      if (pinForm) {
+        pinForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const oldPin = document.getElementById('input-old-master-pin')?.value || '';
+          const newPin = document.getElementById('input-new-master-pin')?.value || '';
+          const fb = document.getElementById('pin-change-feedback');
+          const res = await fetch('api.php?action=update_master_pin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ old_pin: oldPin, new_pin: newPin })
+          });
+          const data = await res.json();
+          if (fb) {
+            fb.textContent = data.success ? '✓ Code PIN Maître mis à jour !' : (data.error || 'Erreur');
+            fb.className = `mt-2 ${data.success ? 'text-emerald' : 'text-rose'}`;
+          }
+          if (data.success) pinForm.reset();
+        });
+      }
+
+      document.addEventListener('click', async (e) => {
+        const revBtn = e.target.closest('.btn-revoke-device');
+        if (!revBtn) return;
+        if (!confirm('Révoquer cet appareil ? Il basculera en Mode Démonstration.')) return;
+        const res = await fetch('api.php?action=revoke_device', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ old_pin: oldPin, new_pin: newPin })
+          body: JSON.stringify({ deviceId: revBtn.dataset.id })
         });
         const data = await res.json();
-        if (fb) {
-          fb.textContent = data.success ? '✓ Code PIN Maître mis à jour !' : (data.error || 'Erreur');
-          fb.className = `mt-2 ${data.success ? 'text-emerald' : 'text-rose'}`;
+        if (data.success && typeof window !== 'undefined') {
+          window.__AUTHORIZED_DEVICES__ = data.devices || [];
+          renderAuthorizedDevices();
         }
-        if (data.success) pinForm.reset();
       });
     }
 
-    document.addEventListener('click', async (e) => {
-      const revBtn = e.target.closest('.btn-revoke-device');
-      if (!revBtn) return;
-      if (!confirm('Révoquer cet appareil ? Il basculera en Mode Démonstration.')) return;
-      const res = await fetch('api.php?action=revoke_device', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deviceId: revBtn.dataset.id })
+    const btnDemo = document.getElementById('btn-banking-demo-mode');
+    if (btnDemo) {
+      btnDemo.addEventListener('click', () => {
+        if (!appState.banking) appState.banking = {};
+        appState.banking.accounts = [
+          { id: 'sim_acc_lcl_01', name: 'Compte Courant LCL', institution: 'lcl', institution_id: 'LCL_FR_CL42', status: 'connected', last_balance: 1450.20, last_sync: new Date().toISOString().replace('T', ' ').slice(0, 19) },
+          { id: 'sim_acc_rev_02', name: 'Carte Commune Revolut', institution: 'revolut', institution_id: 'REVOLUT_REVOFR22', status: 'connected', last_balance: 620.40, last_sync: new Date().toISOString().replace('T', ' ').slice(0, 19) }
+        ];
+        appState.banking.last_global_sync = new Date().toISOString().replace('T', ' ').slice(0, 19);
+        saveStateImmediate();
+        if (modalBanking) modalBanking.style.display = 'none';
+        renderAll();
+        alert('Mode Démo activé : Les comptes LCL (1 450,20 €) et Revolut (620,40 €) sont maintenant connectés et synchronisés !');
       });
-      const data = await res.json();
-      if (data.success && typeof window !== 'undefined') {
-        window.__AUTHORIZED_DEVICES__ = data.devices || [];
-        renderAuthorizedDevices();
-      }
-    });
+    }
+    bindDeviceSecurityHandlers();
   }
 
-  const btnDemo = document.getElementById('btn-banking-demo-mode');
-  if (btnDemo) {
-    btnDemo.addEventListener('click', () => {
-      if (!appState.banking) appState.banking = {};
-      appState.banking.accounts = [
-        { id: 'sim_acc_lcl_01', name: 'Compte Courant LCL', institution: 'lcl', institution_id: 'LCL_FR_CL42', status: 'connected', last_balance: 1450.20, last_sync: new Date().toISOString().replace('T', ' ').slice(0, 19) },
-        { id: 'sim_acc_rev_02', name: 'Carte Commune Revolut', institution: 'revolut', institution_id: 'REVOLUT_REVOFR22', status: 'connected', last_balance: 620.40, last_sync: new Date().toISOString().replace('T', ' ').slice(0, 19) }
-      ];
-      appState.banking.last_global_sync = new Date().toISOString().replace('T', ' ').slice(0, 19);
-      saveStateImmediate();
-      if (modalBanking) modalBanking.style.display = 'none';
-      renderAll();
-      alert('Mode Démo activé : Les comptes LCL (1 450,20 €) et Revolut (620,40 €) sont maintenant connectés et synchronisés !');
-    });
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
   }
-  bindDeviceSecurityHandlers();
-}
-
-if (typeof document !== 'undefined') {
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initApp);
-  } else {
-    initApp();
-  }
-}

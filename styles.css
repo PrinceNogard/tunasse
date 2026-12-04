@@ -3613,6 +3613,58 @@ body {
   font-size: 0.88rem;
   font-weight: 700;
   text-align: right;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.input-personal-expense-label,
+.input-recent-expense-desc {
+  width: 100%;
+  min-width: 140px;
+  background: rgba(15, 23, 42, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-sm, 6px);
+  padding: 6px 10px;
+  color: var(--text-main, #f8fafc);
+  font-size: 0.88rem;
+  font-weight: 600;
+  font-family: inherit;
+  transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
+}
+
+.input-personal-expense-label:hover,
+.input-recent-expense-desc:hover {
+  background: rgba(15, 23, 42, 0.65);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.input-personal-expense-label:focus,
+.input-recent-expense-desc:focus {
+  outline: none;
+  background: rgba(15, 23, 42, 0.9);
+  border-color: var(--accent-primary, #4f46e5);
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.25);
+}
+
+.select-personal-expense-category {
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-full, 9999px);
+  padding: 4px 10px;
+  color: var(--text-muted, #cbd5e1);
+  font-size: 0.78rem;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  max-width: 175px;
+  transition: border-color 0.2s, color 0.2s;
+}
+
+.select-personal-expense-category:hover,
+.select-personal-expense-category:focus {
+  outline: none;
+  color: var(--text-main, #f8fafc);
+  border-color: var(--accent-primary, #4f46e5);
+}
 }
 
 .input-personal-expense-amount:focus {
