@@ -106,9 +106,25 @@ export function createDiffBadgeNode(diff) {
  */
 export function renderSvgMarkupSafe(container, svgMarkup) {
   if (!container) return;
+  const trimmed = String(svgMarkup || '').trim();
+  if (!trimmed.startsWith('<svg')) {
+    const tmp = createDomEl('div', { className: 'sankey-empty' }, [
+      trimmed.replace(/<[^>]+>/g, '').trim() || 'Aucune donnée à afficher.'
+    ]);
+    container.replaceChildren(tmp);
+    return;
+  }
+  const normalizedSvg = /\bxmlns\s*=/.test(trimmed)
+    ? trimmed
+    : trimmed.replace(/^<svg\b/, '<svg xmlns="http://www.w3.org/2000/svg"');
   if (typeof DOMParser !== 'undefined') {
-    const doc = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
-    if (doc && doc.documentElement && !doc.querySelector('parsererror')) {
+    const doc = new DOMParser().parseFromString(normalizedSvg, 'image/svg+xml');
+    if (
+      doc &&
+      doc.documentElement &&
+      doc.documentElement.namespaceURI === 'http://www.w3.org/2000/svg' &&
+      !doc.querySelector('parsererror')
+    ) {
       container.replaceChildren(document.importNode(doc.documentElement, true));
       return;
     }

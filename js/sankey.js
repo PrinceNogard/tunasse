@@ -385,7 +385,7 @@ export function renderSankeySvgHtml(model, layout) {
   const nodesHtml = layout.nodes.map(n => renderNodeSvg(n, layout.totalValue, periodSuffix)).join('');
 
   return `
-    <svg viewBox="0 0 ${layout.width} ${layout.height}" width="100%" style="display:block;width:100%;height:auto;aspect-ratio:${layout.width}/${layout.height};overflow:visible;" class="sankey-svg" role="img" aria-label="Diagramme de Sankey des dépenses du foyer">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${layout.width} ${layout.height}" width="100%" style="display:block;width:100%;height:auto;aspect-ratio:${layout.width}/${layout.height};overflow:visible;" class="sankey-svg" role="img" aria-label="Diagramme de Sankey des dépenses du foyer">
       <defs>${defs}</defs>
       <g class="sankey-links-layer">${linksHtml}</g>
       <g class="sankey-nodes-layer">${nodesHtml}</g>
