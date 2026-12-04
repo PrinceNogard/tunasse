@@ -8,12 +8,102 @@ class JsonStore
     private string $filePath;
     private string $distPath;
     private string $backupDir;
+    private bool $isDemo;
 
-    public function __construct(?string $filePath = null)
+    public function __construct(?string $filePath = null, bool $isDemo = false)
     {
-        $this->filePath = $filePath ?? (__DIR__ . '/../../data/app_state.json');
+        $this->isDemo = $isDemo;
+        if ($filePath !== null) {
+            $this->filePath = $filePath;
+        } else {
+            $this->filePath = $isDemo
+                ? (__DIR__ . '/../../data/app_state_demo.json')
+                : (__DIR__ . '/../../data/app_state.json');
+        }
         $this->distPath = __DIR__ . '/../../data/app_state.json.dist';
         $this->backupDir = dirname($this->filePath) . '/backups';
+    }
+
+    public function isDemo(): bool
+    {
+        return $this->isDemo;
+    }
+
+    /**
+     * Fictional isolated demo dataset (strictly separated from real household data)
+     */
+    public static function getDemoDefaultState(): array
+    {
+        return [
+            'profiles' => [
+                [
+                    'id' => 'p1',
+                    'name' => 'Camille (Démo)',
+                    'income' => 2450.00,
+                    'color' => '#0ea5e9',
+                    'initials' => 'CA',
+                    'role' => 'Emprunteur (Démo)',
+                ],
+                [
+                    'id' => 'p2',
+                    'name' => 'Thomas (Démo)',
+                    'income' => 2150.00,
+                    'color' => '#8b5cf6',
+                    'initials' => 'TH',
+                    'role' => 'Co-titulaire (Démo)',
+                ],
+            ],
+            'splitRule' => '50',
+            'lclSplit' => ['mode' => '50', 'p1Percent' => 50.0, 'p2Percent' => 50.0],
+            'revolutSplit' => ['mode' => '50', 'p1Percent' => 50.0, 'p2Percent' => 50.0],
+            'activeProfileId' => 'p1',
+            'personalExpenses' => [
+                ['id' => 'demo-pers-1', 'ownerId' => 'p1', 'label' => 'Forfait Mobile 5G', 'category' => 'Télécoms & Abos', 'amount' => 19.99],
+                ['id' => 'demo-pers-2', 'ownerId' => 'p1', 'label' => 'Salle d\'escalade', 'category' => 'Sport & Loisirs', 'amount' => 54.00],
+                ['id' => 'demo-pers-3', 'ownerId' => 'p2', 'label' => 'Pass Transport', 'category' => 'Transport & Auto', 'amount' => 75.00],
+            ],
+            'actualTransfers' => ['p1Lcl' => 645.00, 'p2Lcl' => 545.00, 'p1Rev' => 420.00, 'p2Rev' => 420.00],
+            'simulator' => [
+                'totalGift' => 18000.00,
+                'userShare' => 50,
+                'durationYears' => 15,
+                'interestRate' => 0.0,
+                'borrowerId' => 'p1',
+                'lenderId' => 'p2',
+                'method' => 'offset',
+                'startMonth' => '2026-01',
+                'monthsPaid' => 10,
+            ],
+            'travauxFund' => [
+                'initialBudget' => 30000.00,
+                'lots' => [
+                    ['id' => 'lot-1', 'name' => 'Rénovation Cuisine (Démo)', 'allocatedBudget' => 12000.00, 'icon' => '🍳', 'status' => 'ongoing', 'notes' => 'Exemple de lot travaux'],
+                    ['id' => 'lot-2', 'name' => 'Peinture & Sols Salon', 'allocatedBudget' => 8000.00, 'icon' => '🎨', 'status' => 'completed', 'notes' => 'Travaux fictifs terminés'],
+                    ['id' => 'lot-3', 'name' => 'Isolation & Fenêtres', 'allocatedBudget' => 10000.00, 'icon' => '🪟', 'status' => 'future', 'notes' => 'Enveloppe prévue'],
+                ],
+                'items' => [
+                    ['id' => 'demo-trv-1', 'date' => '2026-10-05', 'reason' => 'Acompte Cuisine Démo', 'lotId' => 'lot-1', 'amountAxel' => 2400.00, 'amountAriane' => 2400.00, 'reimbursed' => false, 'notes' => 'Facture fictive de démonstration'],
+                    ['id' => 'demo-trv-2', 'date' => '2026-10-12', 'reason' => 'Peintures & Rouleaux', 'lotId' => 'lot-2', 'amountAxel' => 0.00, 'amountAriane' => 980.00, 'reimbursed' => false, 'notes' => 'Avance fictive'],
+                ],
+            ],
+            'lclItems' => [
+                ['id' => 'lcl-1', 'label' => 'Mensualité Prêt Immobilier', 'amount' => 980.00, 'type' => 'monthly', 'category' => 'credit', 'notes' => 'Prêt maison démo'],
+                ['id' => 'lcl-2', 'label' => 'Assurances Prêt & Habitation', 'amount' => 65.00, 'type' => 'monthly', 'category' => 'credit', 'notes' => 'Pack assurances démo'],
+                ['id' => 'lcl-3', 'label' => 'Taxe Foncière (Mensualisée)', 'amount' => 95.00, 'type' => 'annualized', 'category' => 'taxe', 'notes' => 'Estimation fiscale démo'],
+                ['id' => 'lcl-4', 'label' => 'Provision Entretien Maison', 'amount' => 50.00, 'type' => 'monthly', 'category' => 'maintenance', 'notes' => 'Réserve mensuelle'],
+            ],
+            'revolutEnvelopes' => [
+                ['id' => 'rev-cat-1', 'name' => 'Courses & Alimentation', 'budget' => 420.00, 'icon' => '🛒', 'color' => '#10b981'],
+                ['id' => 'rev-cat-2', 'name' => 'Énergie & Eau', 'budget' => 130.00, 'icon' => '⚡', 'color' => '#0ea5e9'],
+                ['id' => 'rev-cat-3', 'name' => 'Sorties & Loisirs', 'budget' => 210.00, 'icon' => '🥂', 'color' => '#f59e0b'],
+                ['id' => 'rev-cat-4', 'name' => 'Fibre & Abonnements', 'budget' => 40.00, 'icon' => '📶', 'color' => '#8b5cf6'],
+                ['id' => 'rev-cat-5', 'name' => 'Animaux & Maison', 'budget' => 40.00, 'icon' => '🐾', 'color' => '#64748b'],
+            ],
+            'expenses' => [
+                ['id' => 'demo-exp-1', 'date' => '2026-10-15', 'desc' => 'Courses Bio Démo', 'amount' => 74.20, 'account' => 'Revolut', 'category' => 'Courses & Alimentation', 'payer' => 'Carte Commune'],
+                ['id' => 'demo-exp-2', 'date' => '2026-10-12', 'desc' => 'Bistro du Quartier', 'amount' => 52.00, 'account' => 'Revolut', 'category' => 'Sorties & Loisirs', 'payer' => 'Carte Commune'],
+            ],
+        ];
     }
 
     public static function getDefaultState(): array
@@ -320,8 +410,10 @@ class JsonStore
 
     public function load(): array
     {
+        $fallback = $this->isDemo ? self::getDemoDefaultState() : self::getDefaultState();
+
         if (!file_exists($this->filePath)) {
-            if (file_exists($this->distPath)) {
+            if (!$this->isDemo && file_exists($this->distPath)) {
                 $distContent = @file_get_contents($this->distPath);
                 $decoded = json_decode((string)$distContent, true);
                 if (is_array($decoded)) {
@@ -329,23 +421,20 @@ class JsonStore
                     return $this->migrate($decoded);
                 }
             }
-            $default = self::getDefaultState();
-            $this->save($default, false);
-            return $default;
+            $this->save($fallback, false);
+            return $fallback;
         }
 
         $content = @file_get_contents($this->filePath);
         if ($content === false || trim($content) === '') {
-            $default = self::getDefaultState();
-            $this->save($default, false);
-            return $default;
+            $this->save($fallback, false);
+            return $fallback;
         }
 
         $decoded = json_decode($content, true);
         if (!is_array($decoded)) {
-            $default = self::getDefaultState();
-            $this->save($default, false);
-            return $default;
+            $this->save($fallback, false);
+            return $fallback;
         }
 
         return $this->migrate($decoded);
@@ -358,7 +447,7 @@ class JsonStore
             @mkdir($dir, 0777, true);
         }
 
-        if ($createBackup && file_exists($this->filePath) && filesize($this->filePath) > 0) {
+        if (!$this->isDemo && $createBackup && file_exists($this->filePath) && filesize($this->filePath) > 0) {
             $this->createBackup();
         }
 
@@ -408,14 +497,20 @@ class JsonStore
 
     public function reset(): array
     {
-        $default = self::getDefaultState();
-        $this->save($default);
+        $default = $this->isDemo ? self::getDemoDefaultState() : self::getDefaultState();
+        $this->save($default, !$this->isDemo);
         return $default;
+    }
+
+    public static function resetDemo(): array
+    {
+        $demoStore = new self(null, true);
+        return $demoStore->reset();
     }
 
     private function migrate(array $state): array
     {
-        $default = self::getDefaultState();
+        $default = $this->isDemo ? self::getDemoDefaultState() : self::getDefaultState();
 
         if (empty($state['profiles'])) {
             $state['profiles'] = $default['profiles'];

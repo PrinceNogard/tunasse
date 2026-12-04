@@ -13,8 +13,11 @@ use Tunasse\Finance\TravauxEngine;
 use Tunasse\Finance\LoanCalculator;
 use Tunasse\Utils\CsvExporter;
 use Tunasse\Banking\GoCardlessClient;
+use Tunasse\Security\DeviceAuthService;
 
-$store = new JsonStore();
+$isAuthorizedDevice = DeviceAuthService::isAuthorized();
+$isDemoMode = !$isAuthorizedDevice;
+$store = new JsonStore(null, $isDemoMode);
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 
 // Handle direct file downloads
@@ -63,6 +66,7 @@ switch ($action) {
         $travaux = TravauxEngine::calculate($state);
         echo json_encode([
             'success' => true,
+            'isDemo' => $isDemoMode,
             'state' => $state,
             'budgets' => $budgets,
             'travaux' => $travaux
@@ -433,10 +437,99 @@ switch ($action) {
         $state = $store->reset();
         echo json_encode([
             'success' => true,
+            'isDemo' => $isDemoMode,
             'state' => $state,
             'budgets' => BudgetEngine::calculate($state),
             'travaux' => TravauxEngine::calculate($state)
         ]);
+        exit;
+
+    case 'reset_demo':
+        $state = JsonStore::resetDemo();
+        echo json_encode([
+            'success' => true,
+            'state' => $state,
+            'budgets' => BudgetEngine::calculate($state),
+            'travaux' => TravauxEngine::calculate($state)
+        ]);
+        exit;
+
+    case 'unlock_master_pin':
+        $pin = (string)($input['master_pin'] ?? '');
+        $deviceName = (string)($input['device_name'] ?? '');
+        $device = DeviceAuthService::unlockWithMasterPin($pin, $deviceName);
+        if (!$device) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'Code PIN maître incorrect']);
+            exit;
+        }
+        echo json_encode(['success' => true, 'device' => ['id' => $device['id'], 'deviceName' => $device['deviceName']]]);
+        exit;
+
+    case 'list_devices':
+        if ($isDemoMode) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'Déverrouillez cet appareil avec le Code PIN Maître']);
+            exit;
+        }
+        $cur = DeviceAuthService::getCurrentDevice();
+        echo json_encode([
+            'success' => true,
+            'devices' => DeviceAuthService::getAllDevices(),
+            'currentDeviceId' => $cur['id'] ?? null,
+        ]);
+        exit;
+
+    case 'generate_pairing_token':
+        if ($isDemoMode) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'Mode Démonstration actif : action non autorisée']);
+            exit;
+        }
+        $pId = !empty($input['profileId']) ? (string)$input['profileId'] : null;
+        $suggestedName = !empty($input['suggestedName']) ? (string)$input['suggestedName'] : null;
+        $token = DeviceAuthService::createPairingToken($pId, $suggestedName, 30);
+        $pairingUrl = DeviceAuthService::getPairingUrl($token);
+        echo json_encode([
+            'success' => true,
+            'token' => $token,
+            'pairingUrl' => $pairingUrl,
+            'qrUrl' => DeviceAuthService::getQrImageUrl($pairingUrl, 220),
+        ]);
+        exit;
+
+    case 'revoke_device':
+        if ($isDemoMode) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'Mode Démonstration actif : action non autorisée']);
+            exit;
+        }
+        $devId = trim((string)($input['deviceId'] ?? ''));
+        $revoked = $devId !== '' ? DeviceAuthService::revokeDevice($devId) : false;
+        echo json_encode([
+            'success' => $revoked,
+            'devices' => DeviceAuthService::getAllDevices(),
+        ]);
+        exit;
+
+    case 'update_master_pin':
+        if ($isDemoMode) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'Mode Démonstration actif : action non autorisée']);
+            exit;
+        }
+        $oldPin = (string)($input['old_pin'] ?? '');
+        $newPin = (string)($input['new_pin'] ?? '');
+        if (!DeviceAuthService::verifyMasterPin($oldPin)) {
+            echo json_encode(['success' => false, 'error' => "L'ancien code PIN est incorrect."]);
+            exit;
+        }
+        if (strlen(trim($newPin)) < 4) {
+            echo json_encode(['success' => false, 'error' => 'Le nouveau code PIN doit comporter au moins 4 caractères.']);
+            exit;
+        }
+        DeviceAuthService::setMasterPin($newPin);
+        echo json_encode(['success' => true]);
         exit;
 
     case 'import_json':
@@ -479,6 +572,11 @@ switch ($action) {
         exit;
 
     case 'banking_configure':
+        if ($isDemoMode) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'Déverrouillez le foyer avec le Code PIN Maître pour configurer GoCardless.']);
+            exit;
+        }
         $banking = $state['banking'] ?? [];
         $banking['secret_id'] = trim((string)($input['secret_id'] ?? ''));
         $banking['secret_key'] = trim((string)($input['secret_key'] ?? ''));
@@ -493,6 +591,11 @@ switch ($action) {
         exit;
 
     case 'banking_connect':
+        if ($isDemoMode) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'Déverrouillez le foyer avec le Code PIN Maître pour connecter une banque.']);
+            exit;
+        }
         $banking = $state['banking'] ?? [];
         $client = new GoCardlessClient($banking['secret_id'] ?? null, $banking['secret_key'] ?? null);
         $inst = (string)($input['institution'] ?? 'lcl');
@@ -576,6 +679,11 @@ switch ($action) {
         exit;
 
     case 'banking_sync':
+        if ($isDemoMode) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'Déverrouillez le foyer avec le Code PIN Maître pour synchroniser les banques.']);
+            exit;
+        }
         $banking = $state['banking'] ?? [];
         $client = new GoCardlessClient($banking['secret_id'] ?? null, $banking['secret_key'] ?? null);
         $res = $client->syncAll($state);

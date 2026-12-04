@@ -1,6 +1,7 @@
 <?php
 /** @var array $state */
 /** @var array $budgets */
+/** @var bool $isDemoMode */
 use Tunasse\Utils\Format;
 $p1 = $state['profiles'][0] ?? ['id' => 'p1', 'name' => 'Axel', 'initials' => 'AX', 'color' => '#0ea5e9'];
 $p2 = $state['profiles'][1] ?? ['id' => 'p2', 'name' => 'Ariane', 'initials' => 'AR', 'color' => '#8b5cf6'];
@@ -13,7 +14,38 @@ foreach ($state['profiles'] ?? [$p1, $p2] as $prof) {
     }
 }
 $hubUrl = Format::hubUrl();
+$isDemo = !empty($isDemoMode);
+$authMsgCode = (string)($_GET['auth_msg'] ?? '');
+$authFlashMap = [
+    'unlocked' => ['ok', 'Appareil autorisé et déverrouillé pour votre Foyer Privé !'],
+    'paired' => ['ok', 'Appareil appairé avec succès ! Bienvenue sur votre Foyer Privé.'],
+    'demo_reset' => ['info', 'Les données de démonstration ont été réinitialisées.'],
+    'pin_error' => ['err', 'Code PIN maître incorrect. Veuillez réessayer.'],
+    'pair_invalid' => ['err', "Ce QR Code ou lien d'appairage est invalide ou a expiré."],
+];
+$authFlash = $authFlashMap[$authMsgCode] ?? null;
 ?>
+    <?php if ($isDemo): ?>
+      <!-- DEMO MODE BANNER (Isolated from real household data, Domus pattern) -->
+      <div class="demo-mode-banner" id="demo-mode-banner">
+        <div class="demo-banner-info">
+          <span class="demo-banner-icon" aria-hidden="true">🎭</span>
+          <span><strong>Mode Démonstration</strong> — Environnement fictif isolé (aucune donnée privée exposée).</span>
+        </div>
+        <div class="demo-banner-actions">
+          <a href="index.php?action=reset_demo" class="btn btn-secondary btn-sm" id="btn-reset-demo" title="Réinitialiser les données de démo">↺ Réinitialiser la démo</a>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-open-master-unlock">🔑 Déverrouiller mon foyer</button>
+        </div>
+      </div>
+    <?php endif; ?>
+
+    <?php if ($authFlash !== null): ?>
+      <div class="auth-flash-banner auth-flash-<?= htmlspecialchars($authFlash[0]) ?>" id="auth-flash-banner">
+        <span><?= htmlspecialchars($authFlash[1]) ?></span>
+        <a href="index.php" class="auth-flash-close" aria-label="Fermer">&times;</a>
+      </div>
+    <?php endif; ?>
+
     <!-- APP HEADER -->
     <header class="app-header">
       <div class="brand-area">

@@ -22,7 +22,7 @@ import {
 
 import {
   DEFAULT_STATE,
-  STORAGE_KEY,
+  getActiveStorageKey,
   loadState,
   validateAndMigrateState
 } from './js/state.js';
@@ -45,7 +45,7 @@ import {
 // 1. STATE & PERSISTENCE
 // ============================================================
 
-let appState = loadState(STORAGE_KEY, DEFAULT_STATE);
+let appState = loadState(getActiveStorageKey(), DEFAULT_STATE);
 let saveTimeout = null;
 let isUserModified = false;
 let isHydratedFromServer = (typeof window !== 'undefined' && !!window.__INITIAL_STATE__);
@@ -79,7 +79,7 @@ function saveStateImmediate() {
   isUserModified = true;
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      localStorage.setItem(getActiveStorageKey(), JSON.stringify(appState));
     }
   } catch (e) {
     console.error('LocalStorage save failed:', e);
@@ -1589,6 +1589,59 @@ function renderExpensesTab(data) {
   }).join('');
 }
 
+function renderAuthorizedDevices() {
+  const listEl = document.getElementById('authorized-devices-list');
+  if (!listEl) return;
+
+  const isDemo = (typeof window !== 'undefined' && window.__IS_DEMO_MODE__ === true);
+  const demoNotice = document.getElementById('devices-demo-locked-notice');
+  const authArea = document.getElementById('devices-authorized-area');
+  if (demoNotice) demoNotice.style.display = isDemo ? 'flex' : 'none';
+  if (authArea) authArea.style.display = isDemo ? 'none' : 'block';
+  if (isDemo) return;
+
+  const devices = (typeof window !== 'undefined' && Array.isArray(window.__AUTHORIZED_DEVICES__))
+    ? window.__AUTHORIZED_DEVICES__
+    : [];
+  const currentId = (typeof window !== 'undefined') ? window.__CURRENT_DEVICE_ID__ : null;
+
+  if (!devices.length) {
+    listEl.innerHTML = '<div class="text-dim" style="font-size:0.84rem; padding:12px 0;">Aucun appareil enregistré.</div>';
+    return;
+  }
+
+  const profiles = appState.profiles || [];
+  listEl.innerHTML = devices.map(dev => {
+    const isCurrent = currentId && dev.id === currentId;
+    const owner = profiles.find(p => p.id === dev.profileId);
+    const ownerLabel = owner ? owner.name : 'Foyer partagé';
+    const isMob = /iPhone|Android|Pixel|Galaxy/i.test(dev.deviceName || '');
+    const badgeCurrent = isCurrent ? '<span class="badge-tag lcl-tag">Cet appareil</span>' : '';
+    const badgeMaster = dev.isMaster ? '<span class="badge-tag rev-tag">Maître</span>' : '';
+    const revokeBtn = (!isCurrent || devices.length > 1)
+      ? `<button type="button" class="btn-icon btn-revoke-device" data-id="${escapeSvgText(dev.id)}" title="Révoquer cet appareil">🗑️</button>`
+      : '';
+    return `
+      <div class="device-card ${isCurrent ? 'is-current-device' : ''}">
+        <div class="device-card-head">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span style="font-size:1.35rem;">${isMob ? '📱' : '💻'}</span>
+            <div>
+              <strong style="font-size:0.9rem; color:var(--text-main);">${escapeSvgText(dev.deviceName || 'Appareil')}</strong>
+              <div style="display:flex; gap:6px; margin-top:4px; flex-wrap:wrap;">${badgeCurrent}${badgeMaster}</div>
+            </div>
+          </div>
+          ${revokeBtn}
+        </div>
+        <div style="font-size:0.78rem; color:var(--text-muted);">Profil lié : <strong>${escapeSvgText(ownerLabel)}</strong></div>
+        <div class="device-card-meta">
+          <span>Vu : ${escapeSvgText(dev.lastSeenAt || '')}</span>
+          <span class="font-mono">${escapeSvgText(dev.ipAddress || '')}</span>
+        </div>
+      </div>`;
+  }).join('');
+}
+
 function renderProfilesTab(data) {
   const profiles = appState.profiles || [];
   const budgets = data || calculateBudgets(appState);
@@ -1665,6 +1718,7 @@ function renderProfilesTab(data) {
   }
 
   updateBankingStatusUI();
+  renderAuthorizedDevices();
 }
 
 function updateBankingStatusUI() {
@@ -3382,6 +3436,114 @@ function initApp() {
     });
   }
 
+function bindDeviceSecurityHandlers() {
+  const unlockModal = document.getElementById('master-unlock-modal');
+  const openUnlock = () => { if (unlockModal) unlockModal.style.display = 'flex'; };
+  const closeUnlock = () => { if (unlockModal) unlockModal.style.display = 'none'; };
+
+  ['btn-open-master-unlock', 'btn-devices-unlock-trigger'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', openUnlock);
+  });
+  ['btn-close-master-unlock-modal', 'btn-cancel-master-unlock'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', closeUnlock);
+  });
+
+  const pairingModal = document.getElementById('pairing-modal');
+  const openPair = document.getElementById('btn-open-pairing-modal');
+  const closePair = document.getElementById('btn-close-pairing-modal');
+  if (openPair && pairingModal) {
+    openPair.addEventListener('click', () => {
+      if (typeof window !== 'undefined' && window.__IS_DEMO_MODE__ === true) {
+        openUnlock();
+        return;
+      }
+      const resBox = document.getElementById('pairing-result-box');
+      if (resBox) resBox.style.display = 'none';
+      pairingModal.style.display = 'flex';
+    });
+  }
+  if (closePair && pairingModal) {
+    closePair.addEventListener('click', () => { pairingModal.style.display = 'none'; });
+  }
+
+  const pairForm = document.getElementById('pairing-generate-form');
+  if (pairForm) {
+    pairForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const profileId = document.getElementById('pairing-profile-select')?.value || '';
+      const suggestedName = document.getElementById('pairing-suggested-name')?.value || '';
+      const res = await fetch('api.php?action=generate_pairing_token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profileId, suggestedName })
+      });
+      const data = await res.json();
+      if (data.success && data.pairingUrl) {
+        const qrImg = document.getElementById('pairing-qr-img');
+        const urlInput = document.getElementById('pairing-magic-url');
+        const resBox = document.getElementById('pairing-result-box');
+        if (qrImg) qrImg.src = data.qrUrl || '';
+        if (urlInput) urlInput.value = data.pairingUrl;
+        if (resBox) resBox.style.display = 'block';
+      } else {
+        alert(data.error || 'Impossible de générer le lien.');
+      }
+    });
+  }
+
+  const copyPairBtn = document.getElementById('btn-copy-pairing-url');
+  if (copyPairBtn) {
+    copyPairBtn.addEventListener('click', () => {
+      const urlInput = document.getElementById('pairing-magic-url');
+      if (urlInput && navigator.clipboard) {
+        navigator.clipboard.writeText(urlInput.value).then(() => {
+          copyPairBtn.textContent = '✓ Copié';
+          setTimeout(() => { copyPairBtn.textContent = '📋 Copier'; }, 2000);
+        });
+      }
+    });
+  }
+
+  const pinForm = document.getElementById('master-pin-change-form');
+  if (pinForm) {
+    pinForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const oldPin = document.getElementById('input-old-master-pin')?.value || '';
+      const newPin = document.getElementById('input-new-master-pin')?.value || '';
+      const fb = document.getElementById('pin-change-feedback');
+      const res = await fetch('api.php?action=update_master_pin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ old_pin: oldPin, new_pin: newPin })
+      });
+      const data = await res.json();
+      if (fb) {
+        fb.textContent = data.success ? '✓ Code PIN Maître mis à jour !' : (data.error || 'Erreur');
+        fb.className = `mt-2 ${data.success ? 'text-emerald' : 'text-rose'}`;
+      }
+      if (data.success) pinForm.reset();
+    });
+  }
+
+  document.addEventListener('click', async (e) => {
+    const revBtn = e.target.closest('.btn-revoke-device');
+    if (!revBtn) return;
+    if (!confirm('Révoquer cet appareil ? Il basculera en Mode Démonstration.')) return;
+    const res = await fetch('api.php?action=revoke_device', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId: revBtn.dataset.id })
+    });
+    const data = await res.json();
+    if (data.success && typeof window !== 'undefined') {
+      window.__AUTHORIZED_DEVICES__ = data.devices || [];
+      renderAuthorizedDevices();
+    }
+  });
+}
+
   const btnDemo = document.getElementById('btn-banking-demo-mode');
   if (btnDemo) {
     btnDemo.addEventListener('click', () => {
@@ -3397,6 +3559,7 @@ function initApp() {
       alert('Mode Démo activé : Les comptes LCL (1 450,20 €) et Revolut (620,40 €) sont maintenant connectés et synchronisés !');
     });
   }
+  bindDeviceSecurityHandlers();
 }
 
 if (typeof document !== 'undefined') {

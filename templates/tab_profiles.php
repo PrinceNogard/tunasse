@@ -259,5 +259,36 @@ $selectedSum = $personalSummary[$selectedPageId] ?? ['income' => 0.0, 'sharedTot
               </div>
             </div>
           </div>
+
+          <!-- Authorized Devices & Household Security (Domus Pattern) -->
+          <div class="glass-card mt-6" id="household-devices-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">📱 Appareils Autorisés &amp; Sécurité du Foyer</h2>
+                <p class="card-subtitle">Seuls les appareils autorisés accèdent au foyer réel ; les visiteurs restent sur le site de démonstration.</p>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-open-pairing-modal">➕ Appairer un appareil</button>
+            </div>
+
+            <div id="devices-demo-locked-notice" class="demo-locked-notice mt-3" style="display: <?= !empty($isDemoMode) ? 'flex' : 'none' ?>;">
+              <span>🎭 <strong>Mode Démonstration actif</strong> — Déverrouillez cet appareil avec votre Code PIN Maître pour gérer ou appairer vos appareils privés.</span>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-devices-unlock-trigger">🔑 Déverrouiller</button>
+            </div>
+
+            <div id="devices-authorized-area" style="display: <?= empty($isDemoMode) ? 'block' : 'none' ?>;">
+              <div class="devices-grid mt-4" id="authorized-devices-list"></div>
+
+              <form id="master-pin-change-form" class="master-pin-form mt-6">
+                <h4 class="card-title" style="font-size:0.95rem; margin-bottom:4px;">🔑 Modifier le Code PIN Maître de Secours</h4>
+                <p class="card-subtitle mb-3">Permet de déverrouiller un nouvel ordinateur ou téléphone (PIN par défaut : <code>1234</code>).</p>
+                <div class="pin-change-row">
+                  <input type="password" id="input-old-master-pin" inputmode="numeric" minlength="4" required placeholder="Ancien PIN" class="custom-input font-mono">
+                  <input type="password" id="input-new-master-pin" inputmode="numeric" minlength="4" maxlength="12" required placeholder="Nouveau PIN (4+ chiffres)" class="custom-input font-mono">
+                  <button type="submit" class="btn btn-secondary btn-sm" id="btn-save-master-pin">🔒 Mettre à jour</button>
+                </div>
+                <div id="pin-change-feedback" class="mt-2" style="font-size:0.8rem;"></div>
+              </form>
+            </div>
+          </div>
         </div>
       </section>

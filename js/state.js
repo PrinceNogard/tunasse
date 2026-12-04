@@ -3,6 +3,14 @@
  */
 
 export const STORAGE_KEY = 'duobudget_data_v3';
+export const DEMO_STORAGE_KEY = 'duobudget_demo_v3';
+
+export function getActiveStorageKey() {
+  if (typeof window !== 'undefined' && window.__IS_DEMO_MODE__ === true) {
+    return DEMO_STORAGE_KEY;
+  }
+  return STORAGE_KEY;
+}
 
 export const DEFAULT_STATE = {
   profiles: [

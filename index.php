@@ -18,19 +18,54 @@ use Tunasse\Storage\JsonStore;
 use Tunasse\Finance\BudgetEngine;
 use Tunasse\Finance\TravauxEngine;
 use Tunasse\Finance\LoanCalculator;
+use Tunasse\Security\DeviceAuthService;
 
-// 1. Load persistent application state from JSON store
-$store = new JsonStore();
+// 0. Device Pairing (?pair=TOKEN) & Master PIN Unlock
+if (isset($_GET['pair'])) {
+    $pairedDevice = DeviceAuthService::consumePairingToken((string)$_GET['pair']);
+    $status = $pairedDevice ? 'paired' : 'pair_invalid';
+    header('Location: index.php?auth_msg=' . $status . '#profiles');
+    exit;
+}
+
+$postAction = (string)($_POST['action'] ?? $_GET['action'] ?? '');
+if ($postAction === 'unlock_master_pin' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $pin = (string)($_POST['master_pin'] ?? '');
+    $deviceName = (string)($_POST['device_name'] ?? '');
+    $unlocked = DeviceAuthService::unlockWithMasterPin($pin, $deviceName);
+    $status = $unlocked ? 'unlocked' : 'pin_error';
+    header('Location: index.php?auth_msg=' . $status);
+    exit;
+}
+
+if ($postAction === 'reset_demo') {
+    JsonStore::resetDemo();
+    header('Location: index.php?auth_msg=demo_reset');
+    exit;
+}
+
+$isAuthorizedDevice = DeviceAuthService::isAuthorized();
+$isDemoMode = !$isAuthorizedDevice;
+$currentDevice = $isAuthorizedDevice ? DeviceAuthService::getCurrentDevice() : null;
+$authorizedDevices = $isAuthorizedDevice ? DeviceAuthService::getAllDevices() : [];
+
+// 1. Load persistent application state (Demo isolated vs Real household)
+$store = new JsonStore(null, $isDemoMode);
 $state = $store->load();
 
-// Resolve active profile (Domus-style session/cookie + state fallback)
+// Resolve active profile (Domus-style session/cookie + device link + state fallback)
 $isLoggedOut = !empty($_SESSION['is_logged_out']);
 if ($isLoggedOut) {
     $activeProfileId = '';
 } else {
     $cookieId = isset($_COOKIE['current_profile_id']) ? (string)$_COOKIE['current_profile_id'] : '';
     $sessionId = isset($_SESSION['current_profile_id']) ? (string)$_SESSION['current_profile_id'] : '';
-    $activeProfileId = $sessionId !== '' ? $sessionId : ($cookieId !== '' ? $cookieId : (string)($state['activeProfileId'] ?? ($state['profiles'][0]['id'] ?? 'p1')));
+    $deviceProfileId = (!empty($currentDevice['profileId'])) ? (string)$currentDevice['profileId'] : '';
+    $activeProfileId = $sessionId !== ''
+        ? $sessionId
+        : ($cookieId !== ''
+            ? $cookieId
+            : ($deviceProfileId !== '' ? $deviceProfileId : (string)($state['activeProfileId'] ?? ($state['profiles'][0]['id'] ?? 'p1'))));
 }
 $state['activeProfileId'] = $activeProfileId;
 

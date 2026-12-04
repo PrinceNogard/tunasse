@@ -345,3 +345,69 @@ $lots = $state['travauxLots'] ?? [];
       </div>
     </div>
 
+    <!-- MODAL: MASTER PIN UNLOCK (DEMO -> PRIVATE HOUSEHOLD) -->
+    <div class="modal-backdrop" id="master-unlock-modal" style="display: none;">
+      <div class="modal-card" style="max-width: 420px;">
+        <div class="modal-header">
+          <h3 class="modal-title">🔑 Accès Foyer Privé</h3>
+          <button type="button" class="modal-close-btn" id="btn-close-master-unlock-modal">&times;</button>
+        </div>
+        <form method="POST" action="index.php" id="master-unlock-form">
+          <input type="hidden" name="action" value="unlock_master_pin">
+          <p class="card-subtitle mb-4" style="line-height:1.5;">
+            Entrez le Code PIN Maître du foyer pour autoriser cet appareil et accéder à vos données privées.
+          </p>
+          <div class="form-field">
+            <label for="input-master-pin">Code PIN Maître</label>
+            <input type="password" name="master_pin" id="input-master-pin" inputmode="numeric" required placeholder="••••" class="custom-input font-mono" style="text-align:center; font-size:1.25rem; letter-spacing:0.25em;">
+          </div>
+          <div class="form-field">
+            <label for="input-unlock-device-name">Nom de cet appareil</label>
+            <input type="text" name="device_name" id="input-unlock-device-name" required value="<?= htmlspecialchars(\Tunasse\Security\DeviceAuthService::detectDeviceName()) ?>" class="custom-input">
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" id="btn-cancel-master-unlock">Annuler</button>
+            <button type="submit" class="btn btn-primary" id="btn-submit-master-unlock">🔓 Déverrouiller mon foyer</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL: PAIR NEW DEVICE (QR CODE & MAGIC LINK) -->
+    <div class="modal-backdrop" id="pairing-modal" style="display: none;">
+      <div class="modal-card" style="max-width: 460px;">
+        <div class="modal-header">
+          <h3 class="modal-title">📱 Appairer un nouvel appareil</h3>
+          <button type="button" class="modal-close-btn" id="btn-close-pairing-modal">&times;</button>
+        </div>
+        <form id="pairing-generate-form">
+          <div class="form-field">
+            <label for="pairing-profile-select">Membre associé (optionnel)</label>
+            <select id="pairing-profile-select" class="custom-select">
+              <option value="">Foyer partagé (tous profils)</option>
+              <option value="<?= htmlspecialchars((string)($p1['id'] ?? 'p1')) ?>"><?= htmlspecialchars((string)($p1['name'] ?? 'Axel')) ?></option>
+              <option value="<?= htmlspecialchars((string)($p2['id'] ?? 'p2')) ?>"><?= htmlspecialchars((string)($p2['name'] ?? 'Ariane')) ?></option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="pairing-suggested-name">Nom suggéré (optionnel)</label>
+            <input type="text" id="pairing-suggested-name" class="custom-input" placeholder="Ex : Smartphone Ariane, PC Salon...">
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;" id="btn-generate-pairing-link">✨ Générer le QR Code &amp; Lien Magique</button>
+        </form>
+
+        <div id="pairing-result-box" style="display:none; margin-top:16px; text-align:center;">
+          <div class="pairing-qr-box">
+            <img id="pairing-qr-img" src="" alt="QR Code d'appairage" width="190" height="190">
+          </div>
+          <div class="form-field mt-3" style="text-align:left;">
+            <label for="pairing-magic-url">Lien magique à usage unique (valide 30 min)</label>
+            <div style="display:flex; gap:8px;">
+              <input type="text" id="pairing-magic-url" readonly class="custom-input font-mono" style="font-size:0.76rem;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-pairing-url">📋 Copier</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+

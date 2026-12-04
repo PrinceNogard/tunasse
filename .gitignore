@@ -9,6 +9,8 @@ test_*.html
 
 # Environment-specific application state & backups
 /data/app_state.json
+/data/app_state_demo.json
+/data/devices_registry.json
 /data/backups/
 /data/*.bak
 /data/*_backup.json

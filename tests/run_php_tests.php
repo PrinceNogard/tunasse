@@ -9,6 +9,7 @@ use Tunasse\Finance\LoanCalculator;
 use Tunasse\Finance\BudgetEngine;
 use Tunasse\Finance\TravauxEngine;
 use Tunasse\Storage\JsonStore;
+use Tunasse\Security\DeviceAuthService;
 
 class MiniAssert
 {
@@ -246,6 +247,78 @@ MiniAssert::floatNear($persSummary['p1']['income'] - $persSummary['p1']['sharedT
 MiniAssert::same(2, $persSummary['p1']['itemsCount'], 'Axel has 2 personal expenses');
 MiniAssert::same(1, $persSummary['p2']['itemsCount'], 'Ariane has 1 personal expense');
 
+// 6. Test DeviceAuthService (PIN, Pairing Tokens, Revocation, Detection)
+echo "\n▶ Testing DeviceAuthService...\n";
+$tmpDevicesFile = sys_get_temp_dir() . '/tunasse_test_devices_' . uniqid() . '.json';
+DeviceAuthService::$registryPathOverride = $tmpDevicesFile;
+DeviceAuthService::resetCache();
+unset($_COOKIE[DeviceAuthService::COOKIE_NAME]);
+$prevTestEnv = getenv('TUNASSE_TEST_ENV');
+putenv('TUNASSE_TEST_ENV=0');
+
+MiniAssert::same(true, DeviceAuthService::verifyMasterPin('1234'), 'Default master PIN 1234 verifies');
+MiniAssert::same(false, DeviceAuthService::verifyMasterPin('9999'), 'Wrong master PIN fails');
+MiniAssert::same(false, DeviceAuthService::isAuthorized(), 'Visitor without cookie is not authorized (demo mode)');
+MiniAssert::same(null, DeviceAuthService::unlockWithMasterPin('0000', 'Intruder'), 'Unlock fails with bad PIN');
+$masterDev = DeviceAuthService::unlockWithMasterPin('1234', 'PC Test');
+MiniAssert::same(true, is_array($masterDev) && !empty($masterDev['isMaster']), 'Unlock succeeds with default PIN');
+MiniAssert::same(true, DeviceAuthService::isAuthorized(), 'Device becomes authorized immediately via cookie');
+
+MiniAssert::same(false, DeviceAuthService::setMasterPin('12'), 'Master PIN shorter than 4 chars is rejected');
+MiniAssert::same(true, DeviceAuthService::setMasterPin('5678'), 'Master PIN can be updated');
+MiniAssert::same(true, DeviceAuthService::verifyMasterPin('5678'), 'New master PIN verifies');
+MiniAssert::same(false, DeviceAuthService::verifyMasterPin('1234'), 'Old master PIN no longer verifies');
+
+$pairingToken = DeviceAuthService::createPairingToken('p2', 'iPhone Test', 30);
+MiniAssert::same(true, is_string($pairingToken) && strlen($pairingToken) >= 16, 'Pairing token generated');
+unset($_COOKIE[DeviceAuthService::COOKIE_NAME]);
+DeviceAuthService::resetCache();
+$pairedDev = DeviceAuthService::consumePairingToken($pairingToken);
+MiniAssert::same(true, is_array($pairedDev) && $pairedDev['profileId'] === 'p2', 'Single-use pairing token authorizes device with linked profile');
+MiniAssert::same(null, DeviceAuthService::consumePairingToken($pairingToken), 'Consumed pairing token cannot be reused');
+
+$allDevs = DeviceAuthService::getAllDevices();
+MiniAssert::same(2, count($allDevs), 'Registry lists 2 authorized devices');
+MiniAssert::same(false, array_key_exists('deviceToken', $allDevs[0]), 'Device list masks secret deviceToken');
+MiniAssert::same(true, DeviceAuthService::revokeDevice($pairedDev['id']), 'Revoking paired device succeeds');
+MiniAssert::same(false, DeviceAuthService::isAuthorized(), 'Revoked device loses authorization');
+
+MiniAssert::same('iPhone', DeviceAuthService::detectDeviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)'), 'Detects iPhone user agent');
+MiniAssert::same('PC Windows', DeviceAuthService::detectDeviceName('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'Detects Windows PC user agent');
+
+unset($_COOKIE[DeviceAuthService::COOKIE_NAME]);
+if ($prevTestEnv !== false) {
+    putenv('TUNASSE_TEST_ENV=' . $prevTestEnv);
+} else {
+    putenv('TUNASSE_TEST_ENV');
+}
+DeviceAuthService::$registryPathOverride = null;
+DeviceAuthService::resetCache();
+@unlink($tmpDevicesFile);
+
+// 7. Test JsonStore Demo Mode Isolation
+echo "\n▶ Testing JsonStore Demo Isolation...\n";
+$tmpRealFile = sys_get_temp_dir() . '/tunasse_real_' . uniqid() . '.json';
+$tmpDemoFile = sys_get_temp_dir() . '/tunasse_demo_' . uniqid() . '.json';
+$realStore = new JsonStore($tmpRealFile, false);
+$realState = $realStore->load();
+$realState['profiles'][0]['name'] = 'Axel Réel';
+$realStore->save($realState);
+
+$demoStore = new JsonStore($tmpDemoFile, true);
+$demoState = $demoStore->load();
+MiniAssert::same(true, $demoStore->isDemo(), 'Demo JsonStore reports isDemo = true');
+MiniAssert::same('Camille (Démo)', $demoState['profiles'][0]['name'], 'Demo store uses isolated demo persona Camille');
+$demoState['profiles'][0]['name'] = 'Visiteur Éphémère';
+$demoStore->save($demoState);
+
+$realReloaded = $realStore->load();
+MiniAssert::same('Axel Réel', $realReloaded['profiles'][0]['name'], 'Real store remains completely untouched by demo edits');
+
+$demoReset = $demoStore->resetDemo();
+MiniAssert::same('Camille (Démo)', $demoReset['profiles'][0]['name'], 'resetDemo restores pristine demo state');
+@unlink($tmpRealFile);
+@unlink($tmpDemoFile);
 
 echo "\n" . str_repeat('=', 40) . "\n";
 echo "Tests Passed: " . MiniAssert::$passed . "\n";
