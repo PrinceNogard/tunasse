@@ -6,7 +6,8 @@
 
 import {
   formatCurrency,
-  formatDateFR
+  formatDateFR,
+  escapeHtml
 } from './js/utils.js';
 
 import {
@@ -30,16 +31,76 @@ import {
 import {
   getLotStatusConfig,
   getLotProgressBarConfig,
-  getLotRemainingHtml,
   generateTravauxCsvContent
 } from './js/travaux-ui.js';
 
 import {
   buildSpendingSankeyModel,
   computeSankeyLayout,
-  renderSankeySvgHtml,
-  escapeSvgText
+  renderSankeySvgHtml
 } from './js/sankey.js';
+
+// Safe DOM builder helpers (eliminates raw innerHTML interpolation risks)
+function createDomEl(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === 'className') node.className = String(v);
+    else if (k === 'textContent') node.textContent = String(v);
+    else node.setAttribute(k, String(v));
+  }
+  const list = Array.isArray(children) ? children : [children];
+  for (const ch of list) {
+    if (ch == null || ch === false) continue;
+    node.appendChild(typeof ch === 'string' ? document.createTextNode(ch) : ch);
+  }
+  return node;
+}
+
+function populateSelectOptions(selectEl, options, selectedValue = null) {
+  if (!selectEl) return;
+  const nodes = (options || []).map(opt => {
+    const o = document.createElement('option');
+    o.value = String(opt.value ?? '');
+    o.textContent = String(opt.label ?? '');
+    if (opt.selected) o.selected = true;
+    return o;
+  });
+  selectEl.replaceChildren(...nodes);
+  if (selectedValue !== null) selectEl.value = String(selectedValue);
+}
+
+function createLotRemainingNode(remaining, allocatedBudget) {
+  if (remaining < 0) {
+    return createDomEl('span', { className: 'font-mono text-rose', style: 'font-weight:700;' }, [`-${formatCurrency(Math.abs(remaining))}`]);
+  }
+  if (remaining === 0 && allocatedBudget > 0) {
+    return createDomEl('span', { className: 'font-mono text-dim' }, ['0,00 € (100%)']);
+  }
+  return createDomEl('span', { className: 'font-mono text-emerald', style: 'font-weight:700;' }, [`+${formatCurrency(remaining)}`]);
+}
+
+function createDiffBadgeNode(diff) {
+  const rounded = Math.round(diff * 100) / 100;
+  if (Math.abs(rounded) < 0.01) {
+    return createDomEl('span', { className: 'badge-tag', style: 'background:rgba(16,185,129,0.15); color:#34d399;' }, ['0,00 € (Équilibré)']);
+  }
+  if (rounded > 0) {
+    return createDomEl('span', { className: 'badge-tag', style: 'background:rgba(56,189,248,0.15); color:#38bdf8;' }, [`+${formatCurrency(rounded)} (Excédent)`]);
+  }
+  return createDomEl('span', { className: 'badge-tag', style: 'background:rgba(244,63,94,0.15); color:#fb7185;' }, [`-${formatCurrency(Math.abs(rounded))} (Déficit)`]);
+}
+
+function renderSvgMarkupSafe(container, svgMarkup) {
+  if (!container) return;
+  if (typeof DOMParser !== 'undefined') {
+    const doc = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
+    if (doc && doc.documentElement && !doc.querySelector('parsererror')) {
+      container.replaceChildren(document.importNode(doc.documentElement, true));
+      return;
+    }
+  }
+  container.textContent = '';
+}
 
 // ============================================================
 // 1. STATE & PERSISTENCE
@@ -163,7 +224,15 @@ function updateSimulatorMetricPills(loan, borrower, lender) {
 
   const simClarif = document.getElementById('sim-clarification-text');
   if (simClarif) {
-    simClarif.innerHTML = `Montant exact de la mensualité due par <strong>${borrower.name}</strong> à <strong>${lender.name}</strong> pendant <strong>${loan.durationYears} ans</strong> (${loan.totalMonths} mois).`;
+    simClarif.replaceChildren(
+      document.createTextNode('Montant exact de la mensualité due par '),
+      createDomEl('strong', {}, [borrower.name]),
+      document.createTextNode(' à '),
+      createDomEl('strong', {}, [lender.name]),
+      document.createTextNode(' pendant '),
+      createDomEl('strong', {}, [`${loan.durationYears} ans`]),
+      document.createTextNode(` (${loan.totalMonths} mois).`)
+    );
   }
 
   const setEl = (id, val) => {
@@ -189,17 +258,39 @@ function updateSimulatorMathExplainer(loan, borrower, lender) {
 
   const fmtPayment = formatCurrency(loan.monthlyPayment);
   if (loan.method === 'offset') {
-    explainerBox.innerHTML = `
-      Pour éviter tout virement bancaire privé tous les mois entre vous, vous équilibrez directement via le compte commun LCL :<br>
-      • <strong>${borrower.name}</strong> : verse <strong>+${fmtPayment}</strong> en plus sur le compte commun.<br>
-      • <strong>${lender.name}</strong> : déduit <strong>-${fmtPayment}</strong> de sa part sur le compte commun.<br>
-      • <strong>Écart visible sur le compte joint :</strong> ${borrower.name} verse <strong>${formatCurrency(loan.monthlyPayment * 2)} de plus que ${lender.name}</strong> au total chaque mois (le double de la mensualité).
-    `;
+    explainerBox.replaceChildren(
+      document.createTextNode('Pour éviter tout virement bancaire privé tous les mois entre vous, vous équilibrez directement via le compte commun LCL :'),
+      createDomEl('br'),
+      document.createTextNode('• '),
+      createDomEl('strong', {}, [borrower.name]),
+      document.createTextNode(' : verse '),
+      createDomEl('strong', {}, [`+${fmtPayment}`]),
+      document.createTextNode(' en plus sur le compte commun.'),
+      createDomEl('br'),
+      document.createTextNode('• '),
+      createDomEl('strong', {}, [lender.name]),
+      document.createTextNode(' : déduit '),
+      createDomEl('strong', {}, [`-${fmtPayment}`]),
+      document.createTextNode(' de sa part sur le compte commun.'),
+      createDomEl('br'),
+      document.createTextNode('• '),
+      createDomEl('strong', {}, ['Écart visible sur le compte joint :']),
+      document.createTextNode(` ${borrower.name} verse `),
+      createDomEl('strong', {}, [`${formatCurrency(loan.monthlyPayment * 2)} de plus que ${lender.name}`]),
+      document.createTextNode(' au total chaque mois (le double de la mensualité).')
+    );
   } else {
-    explainerBox.innerHTML = `
-      Vous partagez équitablement le montant exigé sur le compte commun LCL et Revolut.<br>
-      En parallèle, <strong>${borrower.name}</strong> effectue un virement mensuel permanent de <strong>${fmtPayment} / mois</strong> depuis son compte bancaire personnel vers le compte bancaire personnel de <strong>${lender.name}</strong>.
-    `;
+    explainerBox.replaceChildren(
+      document.createTextNode('Vous partagez équitablement le montant exigé sur le compte commun LCL et Revolut.'),
+      createDomEl('br'),
+      document.createTextNode('En parallèle, '),
+      createDomEl('strong', {}, [borrower.name]),
+      document.createTextNode(' effectue un virement mensuel permanent de '),
+      createDomEl('strong', {}, [`${fmtPayment} / mois`]),
+      document.createTextNode(' depuis son compte bancaire personnel vers le compte bancaire personnel de '),
+      createDomEl('strong', {}, [lender.name]),
+      document.createTextNode('.')
+    );
   }
 }
 
@@ -208,7 +299,12 @@ function updateSimulatorAmortization(loan) {
   if (trackMonths) trackMonths.textContent = loan.totalMonths;
 
   const counterBadge = document.getElementById('sim-counter-badge');
-  if (counterBadge) counterBadge.innerHTML = `Mois ${loan.monthsPaid} / <span id="track-total-months">${loan.totalMonths}</span>`;
+  if (counterBadge) {
+    counterBadge.replaceChildren(
+      document.createTextNode(`Mois ${loan.monthsPaid} / `),
+      createDomEl('span', { id: 'track-total-months' }, [String(loan.totalMonths)])
+    );
+  }
 
   const progressPct = loan.totalCost > 0 ? (loan.capitalPaidSoFar / loan.totalCost) * 100 : 0;
   const progressFill = document.getElementById('sim-progress-fill');
@@ -318,17 +414,35 @@ function updateDashboardCoupleCards(data) {
   if (!noticeEl) return;
 
   if (loan.method === 'offset') {
-    noticeEl.innerHTML = `
-      <strong>Équilibrage automatique sur les comptes :</strong> 
-      ${p1.name} verse <strong>${formatCurrency(split.p1Total)}</strong> et ${p2.name} verse <strong>${formatCurrency(split.p2Total)}</strong>.<br>
-      ${borrower.name} verse <strong>${formatCurrency(split.diffAmount)} de plus que ${lender.name}</strong> sur le compte commun LCL pour compenser exactement la mensualité de <strong>${fmtLoan}</strong>.<br>
-      <small style="color:#94a3b8;">📅 Progression : <strong>${loan.monthsPaid}</strong> mensualités déjà réglées (${formatCurrency(loan.capitalPaidSoFar)}), reste <strong>${formatCurrency(loan.remainingCapital)}</strong>.</small>
-    `;
+    noticeEl.replaceChildren(
+      createDomEl('strong', {}, ['Équilibrage automatique sur les comptes :']),
+      document.createTextNode(` ${p1.name} verse `),
+      createDomEl('strong', {}, [formatCurrency(split.p1Total)]),
+      document.createTextNode(` et ${p2.name} verse `),
+      createDomEl('strong', {}, [formatCurrency(split.p2Total)]),
+      document.createTextNode('.'),
+      createDomEl('br'),
+      document.createTextNode(`${borrower.name} verse `),
+      createDomEl('strong', {}, [`${formatCurrency(split.diffAmount)} de plus que ${lender.name}`]),
+      document.createTextNode(' sur le compte commun LCL pour compenser exactement la mensualité de '),
+      createDomEl('strong', {}, [fmtLoan]),
+      document.createTextNode('.'),
+      createDomEl('br'),
+      createDomEl('small', { style: 'color:#94a3b8;' }, [
+        document.createTextNode('📅 Progression : '),
+        createDomEl('strong', {}, [String(loan.monthsPaid)]),
+        document.createTextNode(` mensualités déjà réglées (${formatCurrency(loan.capitalPaidSoFar)}), reste `),
+        createDomEl('strong', {}, [formatCurrency(loan.remainingCapital)]),
+        document.createTextNode('.')
+      ])
+    );
   } else {
-    noticeEl.innerHTML = `
-      <strong>Équilibrage par virement direct :</strong> 
-      Vous alimentez tous les deux les comptes communs selon la clé (${appState.splitRule === '50' ? '50/50' : 'prorata'}), et ${borrower.name} verse séparément <strong>${fmtLoan}</strong> sur le compte personnel de ${lender.name}.
-    `;
+    noticeEl.replaceChildren(
+      createDomEl('strong', {}, ['Équilibrage par virement direct :']),
+      document.createTextNode(` Vous alimentez tous les deux les comptes communs selon la clé (${appState.splitRule === '50' ? '50/50' : 'prorata'}), et ${borrower.name} verse séparément `),
+      createDomEl('strong', {}, [fmtLoan]),
+      document.createTextNode(` sur le compte personnel de ${lender.name}.`)
+    );
   }
 }
 
@@ -378,23 +492,24 @@ function renderAmortizationTable(loan) {
     const paidAtYearEnd = loan.monthlyPayment * monthsCumulativeAtYearEnd;
     const remainingAtYearEnd = Math.max(0, loan.totalCost - paidAtYearEnd);
 
-    let statusHtml = '';
+    let statusClass = 'status-future';
+    let statusLabel = 'À venir';
     if (loan.monthsPaid >= y * 12) {
-      statusHtml = `<span class="status-paid">✓ Déjà payé</span>`;
+      statusClass = 'status-paid';
+      statusLabel = '✓ Déjà payé';
     } else if (loan.monthsPaid > (y - 1) * 12) {
-      statusHtml = `<span class="status-current">En cours (${monthsPaidInYear}/12 m)</span>`;
-    } else {
-      statusHtml = `<span class="status-future">À venir</span>`;
+      statusClass = 'status-current';
+      statusLabel = `En cours (${monthsPaidInYear}/12 m)`;
     }
 
     if (y <= 4 || y === Math.round(years / 2) || y === years) {
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td><strong>Année ${y} <span style="font-size:0.75rem; color:var(--text-dim);">(${calendarYear})</span></strong></td>
-        <td>${formatCurrency(loan.monthlyPayment)}/m</td>
-        <td>${formatCurrency(paidAtYearEnd)}</td>
-        <td class="font-mono text-amber">${formatCurrency(remainingAtYearEnd)}</td>
-        <td class="text-center">${statusHtml}</td>
+        <td><strong>Année ${escapeHtml(y)} <span style="font-size:0.75rem; color:var(--text-dim);">(${escapeHtml(calendarYear)})</span></strong></td>
+        <td>${escapeHtml(formatCurrency(loan.monthlyPayment))}/m</td>
+        <td>${escapeHtml(formatCurrency(paidAtYearEnd))}</td>
+        <td class="font-mono text-amber">${escapeHtml(formatCurrency(remainingAtYearEnd))}</td>
+        <td class="text-center"><span class="${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span></td>
       `;
       tbody.appendChild(tr);
     }
@@ -432,60 +547,61 @@ function createLotRowElement(lot) {
   tr.dataset.lotId = lot.id;
 
   const { label: statusLabel, cssClass: statusClass } = getLotStatusConfig(lot.status);
-  const remainingHtml = getLotRemainingHtml(lot.remaining, lot.allocatedBudget);
   const { barColor, clampedPct } = getLotProgressBarConfig(lot.percentConsumed, lot.isOverBudget);
   const metaText = lot.notes || (lot.itemsCount > 0 ? `${lot.itemsCount} dépense${lot.itemsCount > 1 ? 's' : ''} notée${lot.itemsCount > 1 ? 's' : ''}` : 'Aucune dépense notée');
 
   tr.innerHTML = `
     <td>
       <div class="lot-cell">
-        <div class="lot-icon-wrap">${lot.icon || '🔨'}</div>
+        <div class="lot-icon-wrap">${escapeHtml(lot.icon || '🔨')}</div>
         <div>
-          <div class="lot-name">${lot.name}</div>
-          <div class="lot-meta">${metaText}</div>
+          <div class="lot-name">${escapeHtml(lot.name)}</div>
+          <div class="lot-meta">${escapeHtml(metaText)}</div>
         </div>
       </div>
     </td>
     <td class="text-center">
-      <span class="lot-status-pill ${statusClass}">${statusLabel}</span>
+      <span class="lot-status-pill ${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span>
     </td>
     <td class="text-right">
       <div style="display:inline-flex; align-items:center; gap:4px; justify-content:flex-end;">
-        <input type="number" step="100" min="0" class="input-lot-budget font-mono" data-id="${lot.id}" value="${lot.allocatedBudget}" aria-label="Budget de base pour ${lot.name}">
+        <input type="number" step="100" min="0" class="input-lot-budget font-mono" data-id="${escapeHtml(lot.id)}" value="${escapeHtml(lot.allocatedBudget)}" aria-label="Budget de base pour ${escapeHtml(lot.name)}">
         <span class="text-dim">€</span>
       </div>
     </td>
-    <td class="text-right font-mono ${lot.totalSpent > 0 ? 'text-amber' : 'text-dim'} lot-spent-cell" style="font-weight: 700;">
-      ${lot.totalSpent > 0 ? formatCurrency(lot.totalSpent) : '—'}
+    <td class="text-right font-mono ${escapeHtml(lot.totalSpent > 0 ? 'text-amber' : 'text-dim')} lot-spent-cell" style="font-weight: 700;">
+      ${escapeHtml(lot.totalSpent > 0 ? formatCurrency(lot.totalSpent) : '—')}
     </td>
     <td class="text-right font-mono text-cyan" style="font-weight: 600;">
-      ${lot.spentAxel > 0 ? formatCurrency(lot.spentAxel) : '—'}
+      ${escapeHtml(lot.spentAxel > 0 ? formatCurrency(lot.spentAxel) : '—')}
     </td>
     <td class="text-right font-mono text-violet" style="font-weight: 600;">
-      ${lot.spentAriane > 0 ? formatCurrency(lot.spentAriane) : '—'}
+      ${escapeHtml(lot.spentAriane > 0 ? formatCurrency(lot.spentAriane) : '—')}
     </td>
-    <td class="text-right lot-rem-cell font-mono">${remainingHtml}</td>
+    <td class="text-right lot-rem-cell font-mono"></td>
     <td class="lot-progress-cell">
       <div class="tfoot-progress-wrap">
         <div class="tfoot-progress-bar">
-          <div class="tfoot-progress-fill lot-progress-fill" style="width: ${clampedPct.toFixed(1)}%; background-color: ${barColor};"></div>
+          <div class="tfoot-progress-fill lot-progress-fill" style="width: ${escapeHtml(clampedPct.toFixed(1))}%; background-color: ${escapeHtml(barColor)};"></div>
         </div>
-        <span class="tfoot-progress-label lot-progress-label font-mono ${lot.isOverBudget ? 'text-rose' : ''}">
-          ${lot.percentConsumed.toFixed(1)}%
+        <span class="tfoot-progress-label lot-progress-label font-mono ${escapeHtml(lot.isOverBudget ? 'text-rose' : '')}">
+          ${escapeHtml(lot.percentConsumed.toFixed(1))}%
         </span>
       </div>
     </td>
     <td class="text-center">
       <div style="display:flex; align-items:center; justify-content:center; gap:6px;">
-        <button type="button" class="lcl-actions-btn btn-edit-lot" data-id="${lot.id}" title="Modifier ce lot">
+        <button type="button" class="lcl-actions-btn btn-edit-lot" data-id="${escapeHtml(lot.id)}" title="Modifier ce lot">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
         </button>
-        <button type="button" class="delete-btn btn-delete-lot" data-id="${lot.id}" title="Supprimer ce lot">
+        <button type="button" class="delete-btn btn-delete-lot" data-id="${escapeHtml(lot.id)}" title="Supprimer ce lot">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
         </button>
       </div>
     </td>
   `;
+  const remCell = tr.querySelector('.lot-rem-cell');
+  if (remCell) remCell.replaceChildren(createLotRemainingNode(lot.remaining, lot.allocatedBudget));
   return tr;
 }
 
@@ -628,62 +744,78 @@ function filterTravauxItems(items, query, filterStatus) {
 
 function createTravauxItemRow(item, lot, isSubtask = false) {
   const totalItem = (Number(item.amountAxel) || 0) + (Number(item.amountAriane) || 0);
-  const lotTagHtml = lot ? `<span class="badge-tag" style="background: rgba(14, 165, 233, 0.12); color: #38bdf8; font-size: 0.72rem; margin-left: 6px; padding: 2px 7px; border-radius: 6px;">${lot.icon || '🔨'} ${lot.name.split('(')[0].trim()}</span>` : '';
-
   const tr = document.createElement('tr');
   tr.dataset.id = item.id;
   tr.className = (item.reimbursed ? 'row-reimbursed ' : '') + (isSubtask ? 'row-subtask' : 'row-parent-task');
 
-  const reasonHtml = isSubtask
-    ? `<div class="subtask-indent" style="display:flex; align-items:center; gap:6px; padding-left:18px;">
-         <span class="subtask-branch" style="color:var(--text-dim); font-size:1.1rem; line-height:1;">↳</span>
-         <span style="font-weight:600; color:#e2e8f0;">${item.reason}</span>
-         <span class="badge-tag" style="background:rgba(148,163,184,0.12); color:#94a3b8; font-size:0.68rem; padding:1px 6px;">Sous-tâche</span>
-         ${lotTagHtml}
-       </div>`
-    : `<div style="font-weight: 700; color: #ffffff; display: flex; align-items: center; flex-wrap: wrap; gap: 4px;">
-         <span>${item.reason}</span>
-         ${lotTagHtml}
-       </div>`;
+  const lotBadge = lot
+    ? createDomEl('span', {
+      className: 'badge-tag',
+      style: 'background: rgba(14, 165, 233, 0.12); color: #38bdf8; font-size: 0.72rem; margin-left: 6px; padding: 2px 7px; border-radius: 6px;'
+    }, [`${lot.icon || '🔨'} ${lot.name.split('(')[0].trim()}`])
+    : null;
 
-  const addSubtaskBtn = !isSubtask
-    ? `<button type="button" class="lcl-actions-btn btn-add-subtask" data-parent-id="${item.id}" title="Ajouter une sous-tâche sous cette ligne">
-         <span style="font-size:0.9rem;">➕</span>
-       </button>`
-    : '';
+  const reasonBlock = isSubtask
+    ? createDomEl('div', { className: 'subtask-indent', style: 'display:flex; align-items:center; gap:6px; padding-left:18px;' }, [
+      createDomEl('span', { className: 'subtask-branch', style: 'color:var(--text-dim); font-size:1.1rem; line-height:1;' }, ['↳']),
+      createDomEl('span', { style: 'font-weight:600; color:#e2e8f0;' }, [item.reason || '']),
+      createDomEl('span', { className: 'badge-tag', style: 'background:rgba(148,163,184,0.12); color:#94a3b8; font-size:0.68rem; padding:1px 6px;' }, ['Sous-tâche']),
+      lotBadge
+    ])
+    : createDomEl('div', { style: 'font-weight: 700; color: #ffffff; display: flex; align-items: center; flex-wrap: wrap; gap: 4px;' }, [
+      createDomEl('span', {}, [item.reason || '']),
+      lotBadge
+    ]);
 
   tr.innerHTML = `
-    <td style="white-space: nowrap; font-size:0.85rem;">${formatDateFR(item.date)}</td>
-    <td>
-      ${reasonHtml}
-      ${item.notes ? `<div style="font-size:0.75rem; color:var(--text-dim); margin-top:2px; ${isSubtask ? 'padding-left:28px;' : ''}">${item.notes}</div>` : ''}
+    <td style="white-space: nowrap; font-size:0.85rem;">${escapeHtml(formatDateFR(item.date))}</td>
+    <td class="trv-reason-cell"></td>
+    <td class="text-right font-mono" style="font-weight: 700; color: ${escapeHtml(item.amountAxel > 0 ? '#38bdf8' : 'var(--text-dim)')};">
+      ${escapeHtml(item.amountAxel > 0 ? formatCurrency(item.amountAxel) : '—')}
     </td>
-    <td class="text-right font-mono" style="font-weight: 700; color: ${item.amountAxel > 0 ? '#38bdf8' : 'var(--text-dim)'};">
-      ${item.amountAxel > 0 ? formatCurrency(item.amountAxel) : '—'}
-    </td>
-    <td class="text-right font-mono" style="font-weight: 700; color: ${item.amountAriane > 0 ? '#c084fc' : 'var(--text-dim)'};">
-      ${item.amountAriane > 0 ? formatCurrency(item.amountAriane) : '—'}
+    <td class="text-right font-mono" style="font-weight: 700; color: ${escapeHtml(item.amountAriane > 0 ? '#c084fc' : 'var(--text-dim)')};">
+      ${escapeHtml(item.amountAriane > 0 ? formatCurrency(item.amountAriane) : '—')}
     </td>
     <td class="text-right font-mono" style="font-weight: 800; font-size: 0.95rem; color: #ffffff;">
-      ${formatCurrency(totalItem)}
+      ${escapeHtml(formatCurrency(totalItem))}
     </td>
     <td class="text-center">
-      <button type="button" class="reimbursed-toggle-btn ${item.reimbursed ? 'status-yes' : 'status-no'} btn-toggle-reimbursed" data-id="${item.id}" title="Changer le statut de remboursement">
-        ${item.reimbursed ? '✓ Remboursé' : 'Non remboursé'}
+      <button type="button" class="reimbursed-toggle-btn ${escapeHtml(item.reimbursed ? 'status-yes' : 'status-no')} btn-toggle-reimbursed" data-id="${escapeHtml(item.id)}" title="Changer le statut de remboursement">
+        ${escapeHtml(item.reimbursed ? '✓ Remboursé' : 'Non remboursé')}
       </button>
     </td>
     <td class="text-center">
-      <div style="display:flex; align-items:center; justify-content:center; gap:6px;">
-        ${addSubtaskBtn}
-        <button type="button" class="lcl-actions-btn btn-edit-trv" data-id="${item.id}" title="Modifier">
+      <div class="trv-actions-slot" style="display:flex; align-items:center; justify-content:center; gap:6px;">
+        <button type="button" class="lcl-actions-btn btn-edit-trv" data-id="${escapeHtml(item.id)}" title="Modifier">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
         </button>
-        <button type="button" class="delete-btn btn-delete-trv" data-id="${item.id}" title="Supprimer">
+        <button type="button" class="delete-btn btn-delete-trv" data-id="${escapeHtml(item.id)}" title="Supprimer">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
         </button>
       </div>
     </td>
   `;
+  const reasonCell = tr.querySelector('.trv-reason-cell');
+  if (reasonCell) {
+    reasonCell.appendChild(reasonBlock);
+    if (item.notes) {
+      reasonCell.appendChild(createDomEl('div', {
+        style: `font-size:0.75rem; color:var(--text-dim); margin-top:2px; ${isSubtask ? 'padding-left:28px;' : ''}`
+      }, [item.notes]));
+    }
+  }
+  if (!isSubtask) {
+    const slot = tr.querySelector('.trv-actions-slot');
+    if (slot) {
+      const addSubBtn = createDomEl('button', {
+        type: 'button',
+        className: 'lcl-actions-btn btn-add-subtask',
+        'data-parent-id': item.id,
+        title: 'Ajouter une sous-tâche sous cette ligne'
+      }, [createDomEl('span', { style: 'font-size:0.9rem;' }, ['➕'])]);
+      slot.insertBefore(addSubBtn, slot.firstChild);
+    }
+  }
   return tr;
 }
 
@@ -905,18 +1037,45 @@ function renderTravauxSettlement(m) {
   if (!eqAxelEl || !eqArianeEl || !eqVerdictEl) return;
 
   if (diffAxel50 > 0.005) {
-    eqAxelEl.innerHTML = `${formatCurrency(m.totalAxel)} <small class="text-rose">(-${formatCurrency(diffAxel50)})</small>`;
-    eqArianeEl.innerHTML = `${formatCurrency(m.totalAriane)} <small class="text-emerald">(+${formatCurrency(diffAxel50)})</small>`;
-    eqVerdictEl.innerHTML = `<strong>Axel doit virer ${formatCurrency(diffAxel50)} à Ariane</strong> pour atteindre une égalité parfaite (${formatCurrency(m.target50Share)} chacun).`;
+    eqAxelEl.replaceChildren(
+      document.createTextNode(`${formatCurrency(m.totalAxel)} `),
+      createDomEl('small', { className: 'text-rose' }, [`(-${formatCurrency(diffAxel50)})`])
+    );
+    eqArianeEl.replaceChildren(
+      document.createTextNode(`${formatCurrency(m.totalAriane)} `),
+      createDomEl('small', { className: 'text-emerald' }, [`(+${formatCurrency(diffAxel50)})`])
+    );
+    eqVerdictEl.replaceChildren(
+      createDomEl('strong', {}, [`Axel doit virer ${formatCurrency(diffAxel50)} à Ariane`]),
+      document.createTextNode(` pour atteindre une égalité parfaite (${formatCurrency(m.target50Share)} chacun).`)
+    );
   } else if (diffAxel50 < -0.005) {
     const oweAriane = Math.abs(diffAxel50);
-    eqAxelEl.innerHTML = `${formatCurrency(m.totalAxel)} <small class="text-emerald">(+${formatCurrency(oweAriane)})</small>`;
-    eqArianeEl.innerHTML = `${formatCurrency(m.totalAriane)} <small class="text-rose">(-${formatCurrency(oweAriane)})</small>`;
-    eqVerdictEl.innerHTML = `<strong>Ariane doit virer ${formatCurrency(oweAriane)} à Axel</strong> pour atteindre une égalité parfaite (${formatCurrency(m.target50Share)} chacun).`;
+    eqAxelEl.replaceChildren(
+      document.createTextNode(`${formatCurrency(m.totalAxel)} `),
+      createDomEl('small', { className: 'text-emerald' }, [`(+${formatCurrency(oweAriane)})`])
+    );
+    eqArianeEl.replaceChildren(
+      document.createTextNode(`${formatCurrency(m.totalAriane)} `),
+      createDomEl('small', { className: 'text-rose' }, [`(-${formatCurrency(oweAriane)})`])
+    );
+    eqVerdictEl.replaceChildren(
+      createDomEl('strong', {}, [`Ariane doit virer ${formatCurrency(oweAriane)} à Axel`]),
+      document.createTextNode(` pour atteindre une égalité parfaite (${formatCurrency(m.target50Share)} chacun).`)
+    );
   } else {
-    eqAxelEl.innerHTML = `${formatCurrency(m.totalAxel)} <small class="text-emerald">(Égalité)</small>`;
-    eqArianeEl.innerHTML = `${formatCurrency(m.totalAriane)} <small class="text-emerald">(Égalité)</small>`;
-    eqVerdictEl.innerHTML = `<strong>Parité parfaite !</strong> Axel et Ariane ont chacun avancé exactement la même somme (${formatCurrency(m.target50Share)}).`;
+    eqAxelEl.replaceChildren(
+      document.createTextNode(`${formatCurrency(m.totalAxel)} `),
+      createDomEl('small', { className: 'text-emerald' }, ['(Égalité)'])
+    );
+    eqArianeEl.replaceChildren(
+      document.createTextNode(`${formatCurrency(m.totalAriane)} `),
+      createDomEl('small', { className: 'text-emerald' }, ['(Égalité)'])
+    );
+    eqVerdictEl.replaceChildren(
+      createDomEl('strong', {}, ['Parité parfaite !']),
+      document.createTextNode(` Axel et Ariane ont chacun avancé exactement la même somme (${formatCurrency(m.target50Share)}).`)
+    );
   }
 }
 
@@ -951,24 +1110,24 @@ function createLclItemRow(item) {
   row.innerHTML = `
     <div class="lcl-item-left">
       <div class="lcl-item-icon">
-        ${getItemIcon(item.label)}
+        ${escapeHtml(getItemIcon(item.label))}
       </div>
       <div class="lcl-item-info">
-        <h4>${item.label}</h4>
-        <p>${item.notes || ''}</p>
+        <h4>${escapeHtml(item.label)}</h4>
+        <p>${escapeHtml(item.notes || '')}</p>
       </div>
     </div>
     <div class="lcl-item-right" style="display:flex; align-items:center; gap:12px;">
       <div style="text-align:right;">
         <div style="display:inline-flex; align-items:center; gap:4px; justify-content:flex-end;">
-          <input type="number" step="5" min="0" class="input-lcl-amount font-mono" data-id="${item.id}" value="${item.amount}">
+          <input type="number" step="5" min="0" class="input-lcl-amount font-mono" data-id="${escapeHtml(item.id)}" value="${escapeHtml(item.amount)}">
           <span class="text-dim">€</span>
         </div>
-        <div class="lcl-item-annual" style="font-size:0.75rem; color:var(--text-dim); margin-top:2px;">${formatCurrency(annualVal)} / an</div>
+        <div class="lcl-item-annual" style="font-size:0.75rem; color:var(--text-dim); margin-top:2px;">${escapeHtml(formatCurrency(annualVal))} / an</div>
       </div>
       <div style="display:flex; align-items:center; gap:4px;">
-        <button class="btn-icon btn-edit-lcl" data-id="${item.id}" title="Modifier">✏️</button>
-        <button class="lcl-actions-btn delete-btn btn-delete-lcl" data-id="${item.id}" title="Supprimer">
+        <button class="btn-icon btn-edit-lcl" data-id="${escapeHtml(item.id)}" title="Modifier">✏️</button>
+        <button class="lcl-actions-btn delete-btn btn-delete-lcl" data-id="${escapeHtml(item.id)}" title="Supprimer">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
         </button>
       </div>
@@ -998,14 +1157,12 @@ function renderLclStackedBar(total) {
     seg.title = `${item.label}: ${formatCurrency(item.amount)} (${pct.toFixed(1)}%)`;
     stack.appendChild(seg);
 
-    const leg = document.createElement('div');
-    leg.className = 'legend-item';
-    leg.innerHTML = `
-      <div class="legend-label-wrap">
-        <span class="legend-color-dot" style="background: ${color};"></span>
-        <span style="font-size:0.75rem;">${item.label} (${pct.toFixed(0)}%)</span>
-      </div>
-    `;
+    const leg = createDomEl('div', { className: 'legend-item' }, [
+      createDomEl('div', { className: 'legend-label-wrap' }, [
+        createDomEl('span', { className: 'legend-color-dot', style: `background: ${color};` }),
+        createDomEl('span', { style: 'font-size:0.75rem;' }, [`${item.label} (${pct.toFixed(0)}%)`])
+      ])
+    ]);
     legend.appendChild(leg);
   });
 }
@@ -1199,20 +1356,20 @@ function renderRevolutTab(data) {
         tr.innerHTML = `
           <td>
             <div style="display:flex; align-items:center; gap:8px;">
-              <span class="envelope-icon" style="font-size:1.15rem;">${env.icon || '📁'}</span>
-              <strong style="color:var(--text-main);">${env.name}</strong>
+              <span class="envelope-icon" style="font-size:1.15rem;">${escapeHtml(env.icon || '📁')}</span>
+              <strong style="color:var(--text-main);">${escapeHtml(env.name)}</strong>
             </div>
           </td>
           <td class="text-right">
             <div style="display:inline-flex; align-items:center; gap:4px; justify-content:flex-end;">
-              <input type="number" step="5" min="0" class="input-env-budget font-mono" data-id="${env.id}" value="${b}">
+              <input type="number" step="5" min="0" class="input-env-budget font-mono" data-id="${escapeHtml(env.id)}" value="${escapeHtml(b)}">
               <span class="text-dim">€</span>
             </div>
           </td>
-          <td class="text-right font-mono text-cyan env-half-p1">${formatCurrency(part1)}</td>
-          <td class="text-right font-mono text-violet env-half-p2">${formatCurrency(part2)}</td>
+          <td class="text-right font-mono text-cyan env-half-p1">${escapeHtml(formatCurrency(part1))}</td>
+          <td class="text-right font-mono text-violet env-half-p2">${escapeHtml(formatCurrency(part2))}</td>
           <td class="text-center">
-            <button type="button" class="btn-icon btn-delete-envelope" data-id="${env.id}" title="Supprimer cette enveloppe">🗑️</button>
+            <button type="button" class="btn-icon btn-delete-envelope" data-id="${escapeHtml(env.id)}" title="Supprimer cette enveloppe">🗑️</button>
           </td>
         `;
         tbody.appendChild(tr);
@@ -1245,16 +1402,16 @@ function renderRecentExpensesTable() {
     const tr = document.createElement('tr');
     tr.dataset.id = e.id;
     tr.innerHTML = `
-      <td>${formatDateFR(e.date)}</td>
-      <td><input type="text" class="input-recent-expense-desc" data-id="${escapeSvgText(e.id)}" value="${escapeSvgText(e.desc || '')}" aria-label="Description de la dépense"></td>
+      <td>${escapeHtml(formatDateFR(e.date))}</td>
+      <td><input type="text" class="input-recent-expense-desc" data-id="${escapeHtml(e.id)}" value="${escapeHtml(e.desc || '')}" aria-label="Description de la dépense"></td>
       <td>
-        <span class="bank-tag ${isLcl ? 'lcl-tag' : 'rev-tag'}">${escapeSvgText(e.account)}</span>
+        <span class="bank-tag ${escapeHtml(isLcl ? 'lcl-tag' : 'rev-tag')}">${escapeHtml(e.account)}</span>
       </td>
-      <td><span class="badge-tag" style="background: rgba(255,255,255,0.06);">${escapeSvgText(e.category)}</span></td>
-      <td>${escapeSvgText(e.payer)}</td>
-      <td class="text-right font-mono" style="font-weight: 700; color: ${isLcl ? '#38bdf8' : '#ffffff'};">${formatCurrency(e.amount)}</td>
+      <td><span class="badge-tag" style="background: rgba(255,255,255,0.06);">${escapeHtml(e.category)}</span></td>
+      <td>${escapeHtml(e.payer)}</td>
+      <td class="text-right font-mono" style="font-weight: 700; color: ${escapeHtml(isLcl ? '#38bdf8' : '#ffffff')};">${escapeHtml(formatCurrency(e.amount))}</td>
       <td class="text-center">
-        <button class="delete-btn btn-delete-expense" data-id="${escapeSvgText(e.id)}" title="Supprimer">
+        <button class="delete-btn btn-delete-expense" data-id="${escapeHtml(e.id)}" title="Supprimer">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
         </button>
       </td>
@@ -1272,15 +1429,6 @@ const PERSONAL_CAT_ICONS = {
   'Épargne & Impôts': '🏦',
   'Autres': '📦'
 };
-
-function buildPersonalCategoryOptionsHtml(selectedCategory) {
-  const cats = Object.keys(PERSONAL_CAT_ICONS);
-  const current = cats.includes(selectedCategory) ? selectedCategory : 'Autres';
-  return cats.map(cat => {
-    const sel = cat === current ? 'selected' : '';
-    return `<option value="${escapeSvgText(cat)}" ${sel}>${PERSONAL_CAT_ICONS[cat]} ${escapeSvgText(cat)}</option>`;
-  }).join('');
-}
 
 function getActiveProfileObj() {
   const activeId = appState.activeProfileId || '';
@@ -1327,11 +1475,14 @@ function renderHeaderAccountSwitcher() {
   }
   if (selectEl) {
     const profiles = appState.profiles || [];
-    selectEl.innerHTML = [
-      ...profiles.map(p => `<option value="${escapeSvgText(p.id)}">${escapeSvgText(p.name)}</option>`),
-      '<option value="">Invité</option>'
-    ].join('');
-    selectEl.value = active ? active.id : '';
+    populateSelectOptions(
+      selectEl,
+      [
+        ...profiles.map(p => ({ value: p.id, label: p.name })),
+        { value: '', label: 'Invité' }
+      ],
+      active ? active.id : ''
+    );
   }
 }
 
@@ -1340,12 +1491,25 @@ function renderProfileSessionHeader(profiles, active) {
   if (!sessionBar) return;
 
   if (active) {
-    sessionBar.innerHTML = `<span class="session-label">Connecté : <strong>${escapeSvgText(active.name)}</strong></span><button type="button" class="btn btn-secondary btn-sm" id="btn-profile-logout">Déconnexion</button>`;
+    sessionBar.replaceChildren(
+      createDomEl('span', { className: 'session-label' }, [
+        document.createTextNode('Connecté : '),
+        createDomEl('strong', {}, [active.name || ''])
+      ]),
+      createDomEl('button', { type: 'button', className: 'btn btn-secondary btn-sm', id: 'btn-profile-logout' }, ['Déconnexion'])
+    );
   } else {
-    const quickBtns = profiles.map(p =>
-      `<button type="button" class="btn btn-primary btn-sm btn-quick-take-account" data-profile-id="${escapeSvgText(p.id)}">Je suis ${escapeSvgText(p.name)}</button>`
-    ).join('');
-    sessionBar.innerHTML = `<span class="session-guest-text">Mode Invité :</span>${quickBtns}`;
+    const quickNodes = profiles.map(p =>
+      createDomEl('button', {
+        type: 'button',
+        className: 'btn btn-primary btn-sm btn-quick-take-account',
+        'data-profile-id': p.id
+      }, [`Je suis ${p.name}`])
+    );
+    sessionBar.replaceChildren(
+      createDomEl('span', { className: 'session-guest-text' }, ['Mode Invité :']),
+      ...quickNodes
+    );
   }
 }
 
@@ -1374,29 +1538,55 @@ function renderPersonalExpensesTable(profile, items) {
     return;
   }
 
-  tbody.innerHTML = items.map(it => {
+  tbody.replaceChildren(...items.map(it => {
     const amt = Number(it.amount) || 0;
-    return `
-      <tr data-id="${escapeSvgText(it.id)}">
-        <td>
-          <input type="text" class="input-personal-expense-label" data-id="${escapeSvgText(it.id)}" value="${escapeSvgText(it.label || '')}" placeholder="Intitulé de la dépense…" aria-label="Intitulé de la dépense">
-        </td>
-        <td>
-          <select class="select-personal-expense-category" data-id="${escapeSvgText(it.id)}" aria-label="Catégorie">
-            ${buildPersonalCategoryOptionsHtml(it.category)}
-          </select>
-        </td>
-        <td class="text-right">
-          <div style="display:inline-flex; align-items:center; gap:4px; justify-content:flex-end;">
-            <input type="number" step="0.5" min="0" class="input-personal-expense-amount font-mono" data-id="${escapeSvgText(it.id)}" value="${amt}">
-            <span class="text-dim">€</span>
-          </div>
-        </td>
-        <td class="text-center">
-          <button type="button" class="btn-icon btn-delete-personal-expense" data-id="${escapeSvgText(it.id)}" title="Supprimer cette dépense personnelle">🗑️</button>
-        </td>
-      </tr>`;
-  }).join('');
+    const catSelect = createDomEl('select', {
+      className: 'select-personal-expense-category',
+      'data-id': it.id,
+      'aria-label': 'Catégorie'
+    });
+    const cats = Object.keys(PERSONAL_CAT_ICONS);
+    const currentCat = cats.includes(it.category) ? it.category : 'Autres';
+    populateSelectOptions(
+      catSelect,
+      cats.map(cat => ({ value: cat, label: `${PERSONAL_CAT_ICONS[cat]} ${cat}` })),
+      currentCat
+    );
+    return createDomEl('tr', { 'data-id': it.id }, [
+      createDomEl('td', {}, [
+        createDomEl('input', {
+          type: 'text',
+          className: 'input-personal-expense-label',
+          'data-id': it.id,
+          value: it.label || '',
+          placeholder: 'Intitulé de la dépense…',
+          'aria-label': 'Intitulé de la dépense'
+        })
+      ]),
+      createDomEl('td', {}, [catSelect]),
+      createDomEl('td', { className: 'text-right' }, [
+        createDomEl('div', { style: 'display:inline-flex; align-items:center; gap:4px; justify-content:flex-end;' }, [
+          createDomEl('input', {
+            type: 'number',
+            step: '0.5',
+            min: '0',
+            className: 'input-personal-expense-amount font-mono',
+            'data-id': it.id,
+            value: amt
+          }),
+          createDomEl('span', { className: 'text-dim' }, ['€'])
+        ])
+      ]),
+      createDomEl('td', { className: 'text-center' }, [
+        createDomEl('button', {
+          type: 'button',
+          className: 'btn-icon btn-delete-personal-expense',
+          'data-id': it.id,
+          title: 'Supprimer cette dépense personnelle'
+        }, ['🗑️'])
+      ])
+    ]);
+  }));
 }
 
 function renderSelectedProfileEditor(profile) {
@@ -1405,27 +1595,28 @@ function renderSelectedProfileEditor(profile) {
   if (editor.dataset.boundId === profile.id && editor.contains(document.activeElement)) return;
 
   editor.dataset.boundId = profile.id;
-  editor.innerHTML = `
-    <div class="profile-identity-row">
-      <div class="form-field">
-        <label>Prénom / Nom</label>
-        <input type="text" class="custom-input profile-name-input" data-id="${escapeSvgText(profile.id)}" value="${escapeSvgText(profile.name || '')}">
-      </div>
-      <div class="form-field">
-        <label>Initiales</label>
-        <input type="text" class="custom-input profile-initials-input" data-id="${escapeSvgText(profile.id)}" maxlength="3" value="${escapeSvgText(profile.initials || '')}">
-      </div>
-      <div class="form-field">
-        <label>Couleur</label>
-        <input type="color" class="profile-color-swatch profile-color-input" data-id="${escapeSvgText(profile.id)}" value="${escapeSvgText(profile.color || '#0ea5e9')}">
-      </div>
-    </div>
-    <div class="form-group-row mt-3">
-      <div class="form-field">
-        <label>Revenu Net Mensuel (€)</label>
-        <input type="number" step="50" class="custom-input profile-income-input" data-id="${escapeSvgText(profile.id)}" value="${Number(profile.income) || 0}">
-      </div>
-    </div>`;
+  editor.replaceChildren(
+    createDomEl('div', { className: 'profile-identity-row' }, [
+      createDomEl('div', { className: 'form-field' }, [
+        createDomEl('label', {}, ['Prénom / Nom']),
+        createDomEl('input', { type: 'text', className: 'custom-input profile-name-input', 'data-id': profile.id, value: profile.name || '' })
+      ]),
+      createDomEl('div', { className: 'form-field' }, [
+        createDomEl('label', {}, ['Initiales']),
+        createDomEl('input', { type: 'text', className: 'custom-input profile-initials-input', 'data-id': profile.id, maxlength: '3', value: profile.initials || '' })
+      ]),
+      createDomEl('div', { className: 'form-field' }, [
+        createDomEl('label', {}, ['Couleur']),
+        createDomEl('input', { type: 'color', className: 'profile-color-swatch profile-color-input', 'data-id': profile.id, value: profile.color || '#0ea5e9' })
+      ])
+    ]),
+    createDomEl('div', { className: 'form-group-row mt-3' }, [
+      createDomEl('div', { className: 'form-field' }, [
+        createDomEl('label', {}, ['Revenu Net Mensuel (€)']),
+        createDomEl('input', { type: 'number', step: '50', className: 'custom-input profile-income-input', 'data-id': profile.id, value: Number(profile.income) || 0 })
+      ])
+    ])
+  );
 }
 
 function renderPersonalPage(profile, summary, isActiveAccount) {
@@ -1441,9 +1632,19 @@ function renderPersonalPage(profile, summary, isActiveAccount) {
 
   const actionSlot = document.getElementById('personal-account-action-slot');
   if (actionSlot) {
-    actionSlot.innerHTML = isActiveAccount
-      ? '<span class="badge-tag" style="background:rgba(16,185,129,0.14); color:#34d399;">● Compte actif</span>'
-      : `<button type="button" class="btn btn-secondary btn-sm btn-take-account" data-profile-id="${escapeSvgText(profile.id)}">Prendre ce compte</button>`;
+    if (isActiveAccount) {
+      actionSlot.replaceChildren(
+        createDomEl('span', { className: 'badge-tag', style: 'background:rgba(16,185,129,0.14); color:#34d399;' }, ['● Compte actif'])
+      );
+    } else {
+      actionSlot.replaceChildren(
+        createDomEl('button', {
+          type: 'button',
+          className: 'btn btn-secondary btn-sm btn-take-account',
+          'data-profile-id': profile.id
+        }, ['Prendre ce compte'])
+      );
+    }
   }
 
   const kpiResteEl = document.getElementById('personal-kpi-reste');
@@ -1543,10 +1744,11 @@ function renderExpensesTab(data) {
   const ownerSelect = document.getElementById('input-expenses-page-profile');
   if (ownerSelect) {
     const prevVal = ownerSelect.value;
-    ownerSelect.innerHTML = profiles.map(p =>
-      `<option value="${escapeSvgText(p.id)}">${escapeSvgText(p.name)}</option>`
-    ).join('');
-    if (profiles.some(p => p.id === prevVal)) ownerSelect.value = prevVal;
+    populateSelectOptions(
+      ownerSelect,
+      profiles.map(p => ({ value: p.id, label: p.name })),
+      profiles.some(p => p.id === prevVal) ? prevVal : null
+    );
   }
 
   // Filter buttons active state
@@ -1610,37 +1812,64 @@ function renderExpensesTab(data) {
     return;
   }
 
-  tbody.innerHTML = filteredItems.map(it => {
+  tbody.replaceChildren(...filteredItems.map(it => {
     const amt = Number(it.amount) || 0;
     const owner = profiles.find(p => p.id === it.ownerId) || p1;
     const ownerColor = owner.color || '#0ea5e9';
-    return `
-      <tr data-id="${escapeSvgText(it.id)}">
-        <td>
-          <input type="text" class="input-personal-expense-label" data-id="${escapeSvgText(it.id)}" value="${escapeSvgText(it.label || '')}" placeholder="Intitulé de la dépense…" aria-label="Intitulé de la dépense">
-        </td>
-        <td>
-          <select class="select-personal-expense-category" data-id="${escapeSvgText(it.id)}" aria-label="Catégorie">
-            ${buildPersonalCategoryOptionsHtml(it.category)}
-          </select>
-        </td>
-        <td>
-          <span class="badge-tag" style="background:${escapeSvgText(ownerColor)}22; color:${escapeSvgText(ownerColor)}; border:1px solid ${escapeSvgText(ownerColor)}44;">
-            ${escapeSvgText(owner.name)}
-          </span>
-        </td>
-        <td class="text-right">
-          <div style="display:inline-flex; align-items:center; gap:4px; justify-content:flex-end;">
-            <input type="number" step="0.5" min="0" class="input-personal-expense-amount font-mono" data-id="${escapeSvgText(it.id)}" value="${amt}">
-            <span class="text-dim">€</span>
-          </div>
-        </td>
-        <td class="text-right font-mono text-dim expenses-page-row-annual">${formatCurrency(amt * 12)}</td>
-        <td class="text-center">
-          <button type="button" class="btn-icon btn-delete-personal-expense" data-id="${escapeSvgText(it.id)}" title="Supprimer cette dépense personnelle">🗑️</button>
-        </td>
-      </tr>`;
-  }).join('');
+    const catSelect = createDomEl('select', {
+      className: 'select-personal-expense-category',
+      'data-id': it.id,
+      'aria-label': 'Catégorie'
+    });
+    const cats = Object.keys(PERSONAL_CAT_ICONS);
+    const currentCat = cats.includes(it.category) ? it.category : 'Autres';
+    populateSelectOptions(
+      catSelect,
+      cats.map(cat => ({ value: cat, label: `${PERSONAL_CAT_ICONS[cat]} ${cat}` })),
+      currentCat
+    );
+    return createDomEl('tr', { 'data-id': it.id }, [
+      createDomEl('td', {}, [
+        createDomEl('input', {
+          type: 'text',
+          className: 'input-personal-expense-label',
+          'data-id': it.id,
+          value: it.label || '',
+          placeholder: 'Intitulé de la dépense…',
+          'aria-label': 'Intitulé de la dépense'
+        })
+      ]),
+      createDomEl('td', {}, [catSelect]),
+      createDomEl('td', {}, [
+        createDomEl('span', {
+          className: 'badge-tag',
+          style: `background:${ownerColor}22; color:${ownerColor}; border:1px solid ${ownerColor}44;`
+        }, [owner.name])
+      ]),
+      createDomEl('td', { className: 'text-right' }, [
+        createDomEl('div', { style: 'display:inline-flex; align-items:center; gap:4px; justify-content:flex-end;' }, [
+          createDomEl('input', {
+            type: 'number',
+            step: '0.5',
+            min: '0',
+            className: 'input-personal-expense-amount font-mono',
+            'data-id': it.id,
+            value: amt
+          }),
+          createDomEl('span', { className: 'text-dim' }, ['€'])
+        ])
+      ]),
+      createDomEl('td', { className: 'text-right font-mono text-dim expenses-page-row-annual' }, [formatCurrency(amt * 12)]),
+      createDomEl('td', { className: 'text-center' }, [
+        createDomEl('button', {
+          type: 'button',
+          className: 'btn-icon btn-delete-personal-expense',
+          'data-id': it.id,
+          title: 'Supprimer cette dépense personnelle'
+        }, ['🗑️'])
+      ])
+    ]);
+  }));
 }
 
 function renderAuthorizedDevices() {
@@ -1665,35 +1894,42 @@ function renderAuthorizedDevices() {
   }
 
   const profiles = appState.profiles || [];
-  listEl.innerHTML = devices.map(dev => {
+  listEl.replaceChildren(...devices.map(dev => {
     const isCurrent = currentId && dev.id === currentId;
     const owner = profiles.find(p => p.id === dev.profileId);
     const ownerLabel = owner ? owner.name : 'Foyer partagé';
     const isMob = /iPhone|Android|Pixel|Galaxy/i.test(dev.deviceName || '');
-    const badgeCurrent = isCurrent ? '<span class="badge-tag lcl-tag">Cet appareil</span>' : '';
-    const badgeMaster = dev.isMaster ? '<span class="badge-tag rev-tag">Maître</span>' : '';
-    const revokeBtn = (!isCurrent || devices.length > 1)
-      ? `<button type="button" class="btn-icon btn-revoke-device" data-id="${escapeSvgText(dev.id)}" title="Révoquer cet appareil">🗑️</button>`
-      : '';
-    return `
-      <div class="device-card ${isCurrent ? 'is-current-device' : ''}">
-        <div class="device-card-head">
-          <div style="display:flex; align-items:center; gap:10px;">
-            <span style="font-size:1.35rem;">${isMob ? '📱' : '💻'}</span>
-            <div>
-              <strong style="font-size:0.9rem; color:var(--text-main);">${escapeSvgText(dev.deviceName || 'Appareil')}</strong>
-              <div style="display:flex; gap:6px; margin-top:4px; flex-wrap:wrap;">${badgeCurrent}${badgeMaster}</div>
-            </div>
-          </div>
-          ${revokeBtn}
-        </div>
-        <div style="font-size:0.78rem; color:var(--text-muted);">Profil lié : <strong>${escapeSvgText(ownerLabel)}</strong></div>
-        <div class="device-card-meta">
-          <span>Vu : ${escapeSvgText(dev.lastSeenAt || '')}</span>
-          <span class="font-mono">${escapeSvgText(dev.ipAddress || '')}</span>
-        </div>
-      </div>`;
-  }).join('');
+    const badgesWrap = createDomEl('div', { style: 'display:flex; gap:6px; margin-top:4px; flex-wrap:wrap;' });
+    if (isCurrent) badgesWrap.appendChild(createDomEl('span', { className: 'badge-tag lcl-tag' }, ['Cet appareil']));
+    if (dev.isMaster) badgesWrap.appendChild(createDomEl('span', { className: 'badge-tag rev-tag' }, ['Maître']));
+    const headLeft = createDomEl('div', { style: 'display:flex; align-items:center; gap:10px;' }, [
+      createDomEl('span', { style: 'font-size:1.35rem;' }, [isMob ? '📱' : '💻']),
+      createDomEl('div', {}, [
+        createDomEl('strong', { style: 'font-size:0.9rem; color:var(--text-main);' }, [dev.deviceName || 'Appareil']),
+        badgesWrap
+      ])
+    ]);
+    const head = createDomEl('div', { className: 'device-card-head' }, [headLeft]);
+    if (!isCurrent || devices.length > 1) {
+      head.appendChild(createDomEl('button', {
+        type: 'button',
+        className: 'btn-icon btn-revoke-device',
+        'data-id': dev.id,
+        title: 'Révoquer cet appareil'
+      }, ['🗑️']));
+    }
+    return createDomEl('div', { className: `device-card ${isCurrent ? 'is-current-device' : ''}` }, [
+      head,
+      createDomEl('div', { style: 'font-size:0.78rem; color:var(--text-muted);' }, [
+        document.createTextNode('Profil lié : '),
+        createDomEl('strong', {}, [ownerLabel])
+      ]),
+      createDomEl('div', { className: 'device-card-meta' }, [
+        createDomEl('span', {}, [`Vu : ${dev.lastSeenAt || ''}`]),
+        createDomEl('span', { className: 'font-mono' }, [dev.ipAddress || ''])
+      ])
+    ]);
+  }));
 }
 
 function renderProfilesTab(data) {
@@ -1715,8 +1951,14 @@ function renderProfilesTab(data) {
     if (btn && prof) {
       btn.dataset.subpage = prof.id;
       const initials = prof.initials || prof.name.slice(0, 2).toUpperCase();
-      const dot = prof.id === activeId ? '<span class="subtab-active-dot" title="Compte actif"></span>' : '';
-      btn.innerHTML = `<span class="subtab-avatar" style="background:${escapeSvgText(prof.color || '#0ea5e9')};">${escapeSvgText(initials)}</span><span>${escapeSvgText(prof.name)}</span>${dot}`;
+      const nodes = [
+        createDomEl('span', { className: 'subtab-avatar', style: `background:${prof.color || '#0ea5e9'};` }, [initials]),
+        createDomEl('span', {}, [prof.name || ''])
+      ];
+      if (prof.id === activeId) {
+        nodes.push(createDomEl('span', { className: 'subtab-active-dot', title: 'Compte actif' }));
+      }
+      btn.replaceChildren(...nodes);
     }
   });
 
@@ -1748,22 +1990,22 @@ function renderProfilesTab(data) {
       card.innerHTML = `
         <div class="profile-edit-header">
           <div style="display:flex; align-items:center; gap:12px;">
-            <div class="profile-avatar-large" style="background:${escapeSvgText(p.color)};">
-              ${escapeSvgText(p.initials || p.name.slice(0, 2).toUpperCase())}
+            <div class="profile-avatar-large" style="background:${escapeHtml(p.color)};">
+              ${escapeHtml(p.initials || p.name.slice(0, 2).toUpperCase())}
             </div>
             <div>
-              <h4 style="font-size:0.95rem; font-weight:700;">Profil ${idx + 1} : ${escapeSvgText(p.name)}</h4>
+              <h4 style="font-size:0.95rem; font-weight:700;">Profil ${escapeHtml(idx + 1)} : ${escapeHtml(p.name)}</h4>
             </div>
           </div>
         </div>
         <div class="form-group-row">
           <div class="form-field">
             <label>Prénom / Nom</label>
-            <input type="text" class="custom-input profile-name-input" data-id="${escapeSvgText(p.id)}" value="${escapeSvgText(p.name)}">
+            <input type="text" class="custom-input profile-name-input" data-id="${escapeHtml(p.id)}" value="${escapeHtml(p.name)}">
           </div>
           <div class="form-field">
             <label>Revenu Net Mensuel (€)</label>
-            <input type="number" step="50" class="custom-input profile-income-input" data-id="${escapeSvgText(p.id)}" value="${p.income || 2500}">
+            <input type="number" step="50" class="custom-input profile-income-input" data-id="${escapeHtml(p.id)}" value="${escapeHtml(p.income || 2500)}">
           </div>
         </div>`;
       container.appendChild(card);
@@ -1783,7 +2025,10 @@ function updateBankingStatusUI() {
   const lclStatus = document.getElementById('banking-status-lcl');
   if (lclStatus) {
     if (lclAcc && lclAcc.status === 'connected') {
-      lclStatus.innerHTML = `<span class="text-emerald" style="font-weight:600;">● Connecté</span> (${formatCurrency(lclAcc.last_balance || 0)})`;
+      lclStatus.replaceChildren(
+        createDomEl('span', { className: 'text-emerald', style: 'font-weight:600;' }, ['● Connecté']),
+        document.createTextNode(` (${formatCurrency(lclAcc.last_balance || 0)})`)
+      );
     } else {
       lclStatus.textContent = 'Non connecté';
     }
@@ -1792,7 +2037,10 @@ function updateBankingStatusUI() {
   const revStatus = document.getElementById('banking-status-revolut');
   if (revStatus) {
     if (revAcc && revAcc.status === 'connected') {
-      revStatus.innerHTML = `<span class="text-emerald" style="font-weight:600;">● Connecté</span> (${formatCurrency(revAcc.last_balance || 0)})`;
+      revStatus.replaceChildren(
+        createDomEl('span', { className: 'text-emerald', style: 'font-weight:600;' }, ['● Connecté']),
+        document.createTextNode(` (${formatCurrency(revAcc.last_balance || 0)})`)
+      );
     } else {
       revStatus.textContent = 'Non connecté';
     }
@@ -1805,25 +2053,14 @@ function updateBankingStatusUI() {
 }
 
 
-function formatDiffBadge(diff) {
-  const rounded = Math.round(diff * 100) / 100;
-  if (Math.abs(rounded) < 0.01) {
-    return '<span class="badge-tag" style="background:rgba(16,185,129,0.15); color:#34d399;">0,00 € (Équilibré)</span>';
-  }
-  if (rounded > 0) {
-    return `<span class="badge-tag" style="background:rgba(56,189,248,0.15); color:#38bdf8;">+${formatCurrency(rounded)} (Excédent)</span>`;
-  }
-  return `<span class="badge-tag" style="background:rgba(244,63,94,0.15); color:#fb7185;">-${formatCurrency(Math.abs(rounded))} (Déficit)</span>`;
-}
-
 function renderTransfersComparison(data) {
   const setEl = (id, val) => {
     const el = document.getElementById(id);
     if (el) el.textContent = val;
   };
-  const setHtml = (id, val) => {
+  const setDiffBadge = (id, diff) => {
     const el = document.getElementById(id);
-    if (el) el.innerHTML = val;
+    if (el) el.replaceChildren(createDiffBadgeNode(diff));
   };
 
   const p1Lcl = data.p1Contrib?.lcl ?? (data.split?.p1Lcl || 0);
@@ -1878,9 +2115,9 @@ function renderTransfersComparison(data) {
   const diffRev = actualRevTotal - (data.revolutTotal || data.revolutBudgetTotal);
   const diffGrand = actualGrandTotal - (data.totalMonthly || data.globalMonthlyBudget);
 
-  setHtml('diff-lcl', formatDiffBadge(diffLcl));
-  setHtml('diff-rev', formatDiffBadge(diffRev));
-  setHtml('diff-grand-total', formatDiffBadge(diffGrand));
+  setDiffBadge('diff-lcl', diffLcl);
+  setDiffBadge('diff-rev', diffRev);
+  setDiffBadge('diff-grand-total', diffGrand);
   setEl('transfer-lcl-subtotal', `Package Logement (${formatCurrency(data.lclTotal)})`);
   setEl('transfer-rev-subtotal', `Vie Courante Foyer (${formatCurrency(data.revolutTotal || data.revolutBudgetTotal)})`);
 }
@@ -1912,7 +2149,9 @@ function renderSummaryStrip(data) {
   const p2 = appState.profiles[1];
   const strip = document.getElementById('header-profiles-display');
   if (strip && p1 && p2) {
-    strip.innerHTML = `<span class="header-couple-names">${p1.name} & ${p2.name}</span>`;
+    strip.replaceChildren(
+      createDomEl('span', { className: 'header-couple-names' }, [`${p1.name} & ${p2.name}`])
+    );
   }
 }
 
@@ -1938,8 +2177,8 @@ function renderLclVsRevolutDonut(lcl, rev) {
   if (!svg || !legend) return;
 
   if (total <= 0) {
-    svg.innerHTML = '';
-    legend.innerHTML = '<span class="text-dim">Aucune donnée</span>';
+    svg.replaceChildren();
+    legend.replaceChildren(createDomEl('span', { className: 'text-dim' }, ['Aucune donnée']));
     return;
   }
 
@@ -1949,28 +2188,34 @@ function renderLclVsRevolutDonut(lcl, rev) {
   const revDash = `${revPct.toFixed(2)} ${(100 - revPct).toFixed(2)}`;
   const revOffset = -lclPct;
 
-  svg.innerHTML = `
-    <circle cx="50" cy="50" r="38" pathLength="100" fill="transparent" stroke="rgba(255,255,255,0.06)" stroke-width="8"></circle>
-    <circle cx="50" cy="50" r="38" pathLength="100" fill="transparent" stroke="#38bdf8" stroke-width="8" stroke-dasharray="${lclDash}" stroke-dashoffset="0" transform="rotate(-90 50 50)"></circle>
-    <circle cx="50" cy="50" r="38" pathLength="100" fill="transparent" stroke="#818cf8" stroke-width="8" stroke-dasharray="${revDash}" stroke-dashoffset="${revOffset.toFixed(2)}" transform="rotate(-90 50 50)"></circle>
-  `;
+  const svgNs = 'http://www.w3.org/2000/svg';
+  const makeCircle = (attrs) => {
+    const c = document.createElementNS(svgNs, 'circle');
+    for (const [k, v] of Object.entries(attrs)) c.setAttribute(k, String(v));
+    return c;
+  };
+  svg.replaceChildren(
+    makeCircle({ cx: 50, cy: 50, r: 38, pathLength: 100, fill: 'transparent', stroke: 'rgba(255,255,255,0.06)', 'stroke-width': 8 }),
+    makeCircle({ cx: 50, cy: 50, r: 38, pathLength: 100, fill: 'transparent', stroke: '#38bdf8', 'stroke-width': 8, 'stroke-dasharray': lclDash, 'stroke-dashoffset': 0, transform: 'rotate(-90 50 50)' }),
+    makeCircle({ cx: 50, cy: 50, r: 38, pathLength: 100, fill: 'transparent', stroke: '#818cf8', 'stroke-width': 8, 'stroke-dasharray': revDash, 'stroke-dashoffset': revOffset.toFixed(2), transform: 'rotate(-90 50 50)' })
+  );
 
-  legend.innerHTML = `
-    <div class="legend-item">
-      <div class="legend-label-wrap">
-        <span class="legend-color-dot" style="background: #38bdf8;"></span>
-        <span>LCL Package Immo Statique (${lclPct.toFixed(0)}%)</span>
-      </div>
-      <span class="legend-val text-cyan">${formatCurrency(lcl)}</span>
-    </div>
-    <div class="legend-item">
-      <div class="legend-label-wrap">
-        <span class="legend-color-dot" style="background: #818cf8;"></span>
-        <span>Revolut Vie Commune (${revPct.toFixed(0)}%)</span>
-      </div>
-      <span class="legend-val text-violet">${formatCurrency(rev)}</span>
-    </div>
-  `;
+  legend.replaceChildren(
+    createDomEl('div', { className: 'legend-item' }, [
+      createDomEl('div', { className: 'legend-label-wrap' }, [
+        createDomEl('span', { className: 'legend-color-dot', style: 'background: #38bdf8;' }),
+        createDomEl('span', {}, [`LCL Package Immo Statique (${lclPct.toFixed(0)}%)`])
+      ]),
+      createDomEl('span', { className: 'legend-val text-cyan' }, [formatCurrency(lcl)])
+    ]),
+    createDomEl('div', { className: 'legend-item' }, [
+      createDomEl('div', { className: 'legend-label-wrap' }, [
+        createDomEl('span', { className: 'legend-color-dot', style: 'background: #818cf8;' }),
+        createDomEl('span', {}, [`Revolut Vie Commune (${revPct.toFixed(0)}%)`])
+      ]),
+      createDomEl('span', { className: 'legend-val text-violet' }, [formatCurrency(rev)])
+    ])
+  );
 }
 
 function renderSimulatorView(data) {
@@ -1981,22 +2226,43 @@ function renderSimulatorView(data) {
   const lSelect = document.getElementById('select-loan-lender');
 
   if (bSelect) {
-    bSelect.innerHTML = appState.profiles.map(p =>
-      `<option value="${p.id}" ${p.id === appState.simulator?.borrowerId ? 'selected' : ''}>${p.name}</option>`
-    ).join('');
+    populateSelectOptions(
+      bSelect,
+      (appState.profiles || []).map(p => ({
+        value: p.id,
+        label: p.name,
+        selected: p.id === appState.simulator?.borrowerId
+      }))
+    );
   }
 
   if (lSelect) {
-    lSelect.innerHTML = appState.profiles.map(p =>
-      `<option value="${p.id}" ${p.id === appState.simulator?.lenderId ? 'selected' : ''}>${p.name}</option>`
-    ).join('');
+    populateSelectOptions(
+      lSelect,
+      (appState.profiles || []).map(p => ({
+        value: p.id,
+        label: p.name,
+        selected: p.id === appState.simulator?.lenderId
+      }))
+    );
   }
 
   const heroDesc = document.getElementById('sim-hero-description');
   if (heroDesc) {
-    heroDesc.innerHTML = `
-      Prêt familial de <strong>${formatCurrency(appState.simulator?.totalGift)}</strong> consenti par <strong>${lender.name}</strong>. <strong>${borrower.name}</strong> rembourse sa part (${appState.simulator?.userShare}% = ${formatCurrency(appState.simulator?.totalGift * (appState.simulator?.userShare / 100))}) sur <strong>${appState.simulator?.durationYears} ans</strong> (${appState.simulator?.durationYears * 12} mois). Le nombre de mensualités déjà versées est calculé automatiquement depuis la date de départ jusqu'au mois actuel.
-    `;
+    const gift = appState.simulator?.totalGift || 0;
+    const share = appState.simulator?.userShare || 0;
+    const years = appState.simulator?.durationYears || 0;
+    heroDesc.replaceChildren(
+      document.createTextNode('Prêt familial de '),
+      createDomEl('strong', {}, [formatCurrency(gift)]),
+      document.createTextNode(' consenti par '),
+      createDomEl('strong', {}, [lender.name]),
+      document.createTextNode('. '),
+      createDomEl('strong', {}, [borrower.name]),
+      document.createTextNode(` rembourse sa part (${share}% = ${formatCurrency(gift * (share / 100))}) sur `),
+      createDomEl('strong', {}, [`${years} ans`]),
+      document.createTextNode(` (${years * 12} mois). Le nombre de mensualités déjà versées est calculé automatiquement depuis la date de départ jusqu'au mois actuel.`)
+    );
   }
 
   const directRadio = document.getElementById('method-direct');
@@ -2009,10 +2275,21 @@ function renderSimulatorView(data) {
   const descDirect = document.getElementById('method-desc-direct');
 
   if (descOffset) {
-    descOffset.innerHTML = `Zéro virement privé ! ${borrower.name} verse <strong>+${fmtPayment}</strong> de plus au compte joint LCL et ${lender.name} verse <strong>-${fmtPayment}</strong> de moins.`;
+    descOffset.replaceChildren(
+      document.createTextNode(`Zéro virement privé ! ${borrower.name} verse `),
+      createDomEl('strong', {}, [`+${fmtPayment}`]),
+      document.createTextNode(` de plus au compte joint LCL et ${lender.name} verse `),
+      createDomEl('strong', {}, [`-${fmtPayment}`]),
+      document.createTextNode(' de moins.')
+    );
   }
   if (descDirect) {
-    descDirect.innerHTML = `Vous alimentez selon la clé convenue le compte joint, et ${borrower.name} effectue un virement mensuel séparé de <strong>${fmtPayment}</strong> sur le compte perso de ${lender.name}.`;
+    descDirect.replaceChildren(
+      document.createTextNode('Vous alimentez selon la clé convenue le compte joint, et '),
+      document.createTextNode(`${borrower.name} effectue un virement mensuel séparé de `),
+      createDomEl('strong', {}, [fmtPayment]),
+      document.createTextNode(` sur le compte perso de ${lender.name}.`)
+    );
   }
 
   updateSimulatorRealtime();
@@ -2073,7 +2350,7 @@ function renderSpendingSankey(data, travauxMetrics) {
     includePersonal: sankeyIncludePersonal
   });
   const layout = computeSankeyLayout(model);
-  container.innerHTML = renderSankeySvgHtml(model, layout);
+  renderSvgMarkupSafe(container, renderSankeySvgHtml(model, layout));
 
   const stage = document.getElementById('dash-sankey-stage');
   const tooltip = document.getElementById('dash-sankey-tooltip');
@@ -2268,11 +2545,14 @@ function populateTravauxModal(item, parentId, modalTitle, lotSelect, parentSelec
   if (parentSelect) {
     const allItems = appState.travauxFund?.items || [];
     const validParents = allItems.filter(x => !item || x.id !== item.id);
-    parentSelect.innerHTML = `
-      <option value="">-- Dépense principale (aucune) --</option>
-      ${validParents.map(p => `<option value="${p.id}">↳ ${p.reason}</option>`).join('')}
-    `;
-    parentSelect.value = item ? (item.parentId || '') : (parentId || '');
+    populateSelectOptions(
+      parentSelect,
+      [
+        { value: '', label: '-- Dépense principale (aucune) --' },
+        ...validParents.map(p => ({ value: p.id, label: `↳ ${p.reason}` }))
+      ],
+      item ? (item.parentId || '') : (parentId || '')
+    );
   }
 
   if (item) {
@@ -2320,9 +2600,10 @@ function openTravauxModal(item = null, parentId = null) {
   const lotSelect = document.getElementById('modal-trv-lot');
   if (lotSelect) {
     const lots = appState.travauxFund?.lots || DEFAULT_STATE.travauxFund.lots;
-    lotSelect.innerHTML = lots.map(l =>
-      `<option value="${l.id}">${l.icon || '🔨'} ${l.name} (${formatCurrency(l.allocatedBudget)})</option>`
-    ).join('');
+    populateSelectOptions(
+      lotSelect,
+      lots.map(l => ({ value: l.id, label: `${l.icon || '🔨'} ${l.name} (${formatCurrency(l.allocatedBudget)})` }))
+    );
   }
 
   const parentSelect = document.getElementById('modal-trv-parent');
@@ -2576,7 +2857,7 @@ function initApp() {
             allocatedBudget: val
           };
           const remCell = row.querySelector('.lot-rem-cell');
-          if (remCell) remCell.innerHTML = getLotRemainingHtml(lotStat.remaining, val);
+          if (remCell) remCell.replaceChildren(createLotRemainingNode(lotStat.remaining, val));
           const { barColor, clampedPct } = getLotProgressBarConfig(lotStat.percentConsumed, lotStat.isOverBudget);
           const fill = row.querySelector('.lot-progress-fill');
           if (fill) {
@@ -3055,11 +3336,14 @@ function initApp() {
 
     const payerSelect = document.getElementById('modal-expense-payer');
     if (payerSelect) {
-      payerSelect.innerHTML = `
-        <option value="Carte Revolut Commune">Carte Revolut Commune</option>
-        <option value="Compte LCL">Compte LCL (Prélèvement)</option>
-        ${appState.profiles.map(p => `<option value="${p.name}">Avancé par ${p.name}</option>`).join('')}
-      `;
+      populateSelectOptions(
+        payerSelect,
+        [
+          { value: 'Carte Revolut Commune', label: 'Carte Revolut Commune' },
+          { value: 'Compte LCL', label: 'Compte LCL (Prélèvement)' },
+          ...(appState.profiles || []).map(p => ({ value: p.name, label: `Avancé par ${p.name}` }))
+        ]
+      );
     }
     expenseModal.style.display = 'flex';
   }
@@ -3570,107 +3854,107 @@ function initApp() {
         });
       }
       if (closePair && pairingModal) {
-        closePair.addEventListener('click', () => { pairingModal.style.display = 'none'; });
-      }
-
-      const pairForm = document.getElementById('pairing-generate-form');
-      if (pairForm) {
-        pairForm.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const profileId = document.getElementById('pairing-profile-select')?.value || '';
-          const suggestedName = document.getElementById('pairing-suggested-name')?.value || '';
-          const res = await fetch('api.php?action=generate_pairing_token', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ profileId, suggestedName })
-          });
-          const data = await res.json();
-          if (data.success && data.pairingUrl) {
-            const qrImg = document.getElementById('pairing-qr-img');
-            const urlInput = document.getElementById('pairing-magic-url');
-            const resBox = document.getElementById('pairing-result-box');
-            if (qrImg) qrImg.src = data.qrUrl || '';
-            if (urlInput) urlInput.value = data.pairingUrl;
-            if (resBox) resBox.style.display = 'block';
-          } else {
-            alert(data.error || 'Impossible de générer le lien.');
-          }
-        });
-      }
-
-      const copyPairBtn = document.getElementById('btn-copy-pairing-url');
-      if (copyPairBtn) {
-        copyPairBtn.addEventListener('click', () => {
-          const urlInput = document.getElementById('pairing-magic-url');
-          if (urlInput && navigator.clipboard) {
-            navigator.clipboard.writeText(urlInput.value).then(() => {
-              copyPairBtn.textContent = '✓ Copié';
-              setTimeout(() => { copyPairBtn.textContent = '📋 Copier'; }, 2000);
-            });
-          }
-        });
-      }
-
-      const pinForm = document.getElementById('master-pin-change-form');
-      if (pinForm) {
-        pinForm.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const oldPin = document.getElementById('input-old-master-pin')?.value || '';
-          const newPin = document.getElementById('input-new-master-pin')?.value || '';
-          const fb = document.getElementById('pin-change-feedback');
-          const res = await fetch('api.php?action=update_master_pin', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ old_pin: oldPin, new_pin: newPin })
-          });
-          const data = await res.json();
-          if (fb) {
-            fb.textContent = data.success ? '✓ Code PIN Maître mis à jour !' : (data.error || 'Erreur');
-            fb.className = `mt-2 ${data.success ? 'text-emerald' : 'text-rose'}`;
-          }
-          if (data.success) pinForm.reset();
-        });
-      }
-
-      document.addEventListener('click', async (e) => {
-        const revBtn = e.target.closest('.btn-revoke-device');
-        if (!revBtn) return;
-        if (!confirm('Révoquer cet appareil ? Il basculera en Mode Démonstration.')) return;
-        const res = await fetch('api.php?action=revoke_device', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ deviceId: revBtn.dataset.id })
-        });
-        const data = await res.json();
-        if (data.success && typeof window !== 'undefined') {
-          window.__AUTHORIZED_DEVICES__ = data.devices || [];
-          renderAuthorizedDevices();
-        }
-      });
-    }
-
-    const btnDemo = document.getElementById('btn-banking-demo-mode');
-    if (btnDemo) {
-      btnDemo.addEventListener('click', () => {
-        if (!appState.banking) appState.banking = {};
-        appState.banking.accounts = [
-          { id: 'sim_acc_lcl_01', name: 'Compte Courant LCL', institution: 'lcl', institution_id: 'LCL_FR_CL42', status: 'connected', last_balance: 1450.20, last_sync: new Date().toISOString().replace('T', ' ').slice(0, 19) },
-          { id: 'sim_acc_rev_02', name: 'Carte Commune Revolut', institution: 'revolut', institution_id: 'REVOLUT_REVOFR22', status: 'connected', last_balance: 620.40, last_sync: new Date().toISOString().replace('T', ' ').slice(0, 19) }
-        ];
-        appState.banking.last_global_sync = new Date().toISOString().replace('T', ' ').slice(0, 19);
-        saveStateImmediate();
-        if (modalBanking) modalBanking.style.display = 'none';
-        renderAll();
-        alert('Mode Démo activé : Les comptes LCL (1 450,20 €) et Revolut (620,40 €) sont maintenant connectés et synchronisés !');
-      });
-    }
-    bindDeviceSecurityHandlers();
+    closePair.addEventListener('click', () => { pairingModal.style.display = 'none'; });
   }
 
-  if (typeof document !== 'undefined') {
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', initApp);
-    } else {
-      initApp();
-    }
+  const pairForm = document.getElementById('pairing-generate-form');
+  if (pairForm) {
+    pairForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const profileId = document.getElementById('pairing-profile-select')?.value || '';
+      const suggestedName = document.getElementById('pairing-suggested-name')?.value || '';
+      const res = await fetch('api.php?action=generate_pairing_token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profileId, suggestedName })
+      });
+      const data = await res.json();
+      if (data.success && data.pairingUrl) {
+        const qrImg = document.getElementById('pairing-qr-img');
+        const urlInput = document.getElementById('pairing-magic-url');
+        const resBox = document.getElementById('pairing-result-box');
+        if (qrImg) qrImg.src = data.qrUrl || '';
+        if (urlInput) urlInput.value = data.pairingUrl;
+        if (resBox) resBox.style.display = 'block';
+      } else {
+        alert(data.error || 'Impossible de générer le lien.');
+      }
+    });
   }
+
+  const copyPairBtn = document.getElementById('btn-copy-pairing-url');
+  if (copyPairBtn) {
+    copyPairBtn.addEventListener('click', () => {
+      const urlInput = document.getElementById('pairing-magic-url');
+      if (urlInput && navigator.clipboard) {
+        navigator.clipboard.writeText(urlInput.value).then(() => {
+          copyPairBtn.textContent = '✓ Copié';
+          setTimeout(() => { copyPairBtn.textContent = '📋 Copier'; }, 2000);
+        });
+      }
+    });
+  }
+
+  const pinForm = document.getElementById('master-pin-change-form');
+  if (pinForm) {
+    pinForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const oldPin = document.getElementById('input-old-master-pin')?.value || '';
+      const newPin = document.getElementById('input-new-master-pin')?.value || '';
+      const fb = document.getElementById('pin-change-feedback');
+      const res = await fetch('api.php?action=update_master_pin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ old_pin: oldPin, new_pin: newPin })
+      });
+      const data = await res.json();
+      if (fb) {
+        fb.textContent = data.success ? '✓ Code PIN Maître mis à jour !' : (data.error || 'Erreur');
+        fb.className = `mt-2 ${data.success ? 'text-emerald' : 'text-rose'}`;
+      }
+      if (data.success) pinForm.reset();
+    });
+  }
+
+  document.addEventListener('click', async (e) => {
+    const revBtn = e.target.closest('.btn-revoke-device');
+    if (!revBtn) return;
+    if (!confirm('Révoquer cet appareil ? Il basculera en Mode Démonstration.')) return;
+    const res = await fetch('api.php?action=revoke_device', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId: revBtn.dataset.id })
+    });
+    const data = await res.json();
+    if (data.success && typeof window !== 'undefined') {
+      window.__AUTHORIZED_DEVICES__ = data.devices || [];
+      renderAuthorizedDevices();
+    }
+  });
+}
+
+const btnDemo = document.getElementById('btn-banking-demo-mode');
+if (btnDemo) {
+  btnDemo.addEventListener('click', () => {
+    if (!appState.banking) appState.banking = {};
+    appState.banking.accounts = [
+      { id: 'sim_acc_lcl_01', name: 'Compte Courant LCL', institution: 'lcl', institution_id: 'LCL_FR_CL42', status: 'connected', last_balance: 1450.20, last_sync: new Date().toISOString().replace('T', ' ').slice(0, 19) },
+      { id: 'sim_acc_rev_02', name: 'Carte Commune Revolut', institution: 'revolut', institution_id: 'REVOLUT_REVOFR22', status: 'connected', last_balance: 620.40, last_sync: new Date().toISOString().replace('T', ' ').slice(0, 19) }
+    ];
+    appState.banking.last_global_sync = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    saveStateImmediate();
+    if (modalBanking) modalBanking.style.display = 'none';
+    renderAll();
+    alert('Mode Démo activé : Les comptes LCL (1 450,20 €) et Revolut (620,40 €) sont maintenant connectés et synchronisés !');
+  });
+}
+bindDeviceSecurityHandlers();
+  }
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initApp);
+  } else {
+    initApp();
+  }
+}

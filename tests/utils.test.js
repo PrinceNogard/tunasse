@@ -7,7 +7,8 @@ import {
   computeStartMonthFromMonthsElapsed,
   computeEndDate,
   computeRemainingTimeText,
-  sanitizeCsvCell
+  sanitizeCsvCell,
+  escapeHtml
 } from '../js/utils.js';
 
 describe('Utils & Formatting Tests', () => {
@@ -113,6 +114,15 @@ describe('Utils & Formatting Tests', () => {
       assert.equal(sanitizeCsvCell('Toiture Roman'), '"Toiture Roman"');
       assert.equal(sanitizeCsvCell('Fenêtre "Double Vitrage"'), '"Fenêtre ""Double Vitrage"""');
       assert.equal(sanitizeCsvCell(1250), '"1250"');
+    });
+  });
+
+  describe('escapeHtml()', () => {
+    it('escapes HTML special characters and nullish values safely', () => {
+      assert.equal(escapeHtml('<script>alert("xss")</script>'), '&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
+      assert.equal(escapeHtml("O'Reilly & Co"), 'O&#39;Reilly &amp; Co');
+      assert.equal(escapeHtml(null), '');
+      assert.equal(escapeHtml(42), '42');
     });
   });
 });

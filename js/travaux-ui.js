@@ -3,7 +3,7 @@
  * Pure presentation formatting helpers for Renovation Lots & Expenses
  */
 
-import { formatCurrency, sanitizeCsvCell } from './utils.js';
+import { formatCurrency, sanitizeCsvCell, escapeHtml } from './utils.js';
 
 /**
  * Get status pill configuration for a renovation lot
@@ -51,12 +51,12 @@ export function getLotProgressBarConfig(percentConsumed = 0, isOverBudget = fals
  */
 export function getLotRemainingHtml(remaining, allocatedBudget) {
   if (remaining < 0) {
-    return `<span class="font-mono text-rose" style="font-weight:700;">-${formatCurrency(Math.abs(remaining))}</span>`;
+    return `<span class="font-mono text-rose" style="font-weight:700;">-${escapeHtml(formatCurrency(Math.abs(remaining)))}</span>`;
   }
   if (remaining === 0 && allocatedBudget > 0) {
     return `<span class="font-mono text-dim">0,00 € (100%)</span>`;
   }
-  return `<span class="font-mono text-emerald" style="font-weight:700;">+${formatCurrency(remaining)}</span>`;
+  return `<span class="font-mono text-emerald" style="font-weight:700;">+${escapeHtml(formatCurrency(remaining))}</span>`;
 }
 
 /**

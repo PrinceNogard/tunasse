@@ -6,6 +6,20 @@
 const fmtEUR = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
 
 /**
+ * Escape HTML special characters safely for DOM insertions
+ * @param {unknown} val
+ * @returns {string}
+ */
+export function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
  * Format a number into standard French currency format (e.g. 1 250,00 €)
  * @param {number|string} val 
  * @returns {string}
