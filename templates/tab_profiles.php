@@ -79,9 +79,14 @@ $selectedSum = $personalSummary[$selectedPageId] ?? ['income' => 0.0, 'sharedTot
                 <span class="stat-subtext">Base mensuelle</span>
               </div>
               <div class="personal-kpi-cell">
-                <span class="stat-label">Part Foyer Commun</span>
-                <span class="stat-value text-cyan" id="personal-kpi-shared"><?= Format::currency($selectedSum['sharedTotal']) ?></span>
-                <span class="stat-subtext">LCL + Revolut + Prêt</span>
+                <span class="stat-label">Foyer • Compte LCL</span>
+                <span class="stat-value text-cyan" id="personal-kpi-shared-lcl"><?= Format::currency($selectedSum['sharedLcl'] ?? 0) ?></span>
+                <span class="stat-subtext" id="personal-kpi-lcl-sub">Crédits &amp; charges fixes</span>
+              </div>
+              <div class="personal-kpi-cell">
+                <span class="stat-label">Foyer • Compte Revolut</span>
+                <span class="stat-value text-violet" id="personal-kpi-shared-revolut"><?= Format::currency($selectedSum['sharedRevolut'] ?? 0) ?></span>
+                <span class="stat-subtext" id="personal-kpi-rev-sub">Vie courante &amp; enveloppes</span>
               </div>
               <div class="personal-kpi-cell">
                 <span class="stat-label">Autres Dépenses Perso</span>
@@ -97,14 +102,17 @@ $selectedSum = $personalSummary[$selectedPageId] ?? ['income' => 0.0, 'sharedTot
 
             <div class="travaux-progress-bar-container mt-4">
               <div class="travaux-progress-bar">
-                <div class="travaux-bar-segment segment-axel" id="personal-bar-shared" style="width: 45%;"></div>
-                <div class="travaux-bar-segment segment-planned" id="personal-bar-perso" style="width: 15%;"></div>
-                <div class="travaux-bar-segment segment-remaining" id="personal-bar-reste" style="width: 40%;"></div>
+                <div class="travaux-bar-segment segment-axel" id="personal-bar-lcl" style="width: 28%;" title="Part Compte LCL"></div>
+                <div class="travaux-bar-segment segment-ariane" id="personal-bar-rev" style="width: 17%;" title="Part Compte Revolut"></div>
+                <div class="travaux-bar-segment segment-planned" id="personal-bar-perso" style="width: 15%;" title="Autres Dépenses Perso"></div>
+                <div class="travaux-bar-segment segment-remaining" id="personal-bar-reste" style="width: 40%;" title="Reste à Vivre Net"></div>
               </div>
               <div class="travaux-progress-legend">
-                <span class="legend-chip"><span class="chip-dot dot-cyan"></span> Foyer : <strong id="personal-leg-shared"><?= Format::currency($selectedSum['sharedTotal']) ?></strong></span>
+                <span class="legend-chip"><span class="chip-dot dot-cyan"></span> LCL : <strong id="personal-leg-lcl"><?= Format::currency($selectedSum['sharedLcl'] ?? 0) ?></strong></span>
+                <span class="legend-chip"><span class="chip-dot dot-violet"></span> Revolut : <strong id="personal-leg-rev"><?= Format::currency($selectedSum['sharedRevolut'] ?? 0) ?></strong></span>
                 <span class="legend-chip"><span class="chip-dot dot-amber"></span> Perso : <strong id="personal-leg-perso"><?= Format::currency($selectedSum['personalTotal']) ?></strong></span>
                 <span class="legend-chip"><span class="chip-dot dot-emerald"></span> Reste à vivre : <strong id="personal-leg-reste"><?= Format::currency($selectedSum['resteAVivre']) ?></strong></span>
+                <span class="legend-chip" style="margin-left:auto;">Total foyer : <strong id="personal-leg-shared"><?= Format::currency($selectedSum['sharedTotal']) ?></strong></span>
               </div>
             </div>
           </div>

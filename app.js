@@ -1421,20 +1421,36 @@ function renderPersonalPage(profile, summary, isActiveAccount) {
     kpiResteEl.textContent = resteStr;
     kpiResteEl.className = `stat-value ${summary.resteAVivre >= 0 ? 'text-emerald' : 'text-rose'}`;
   }
+  const sharedLcl = Number(summary.sharedLcl) || 0;
+  const sharedRev = Number(summary.sharedRevolut) || 0;
+  const sharedDirectLoan = Number(summary.sharedDirectLoan) || 0;
+  const lclWithLoan = sharedLcl + sharedDirectLoan;
+
   setEl('personal-kpi-income', formatCurrency(summary.income));
-  setEl('personal-kpi-shared', formatCurrency(summary.sharedTotal));
+  setEl('personal-kpi-shared-lcl', formatCurrency(sharedLcl));
+  setEl('personal-kpi-lcl-sub', sharedDirectLoan > 0
+    ? `+ ${formatCurrency(sharedDirectLoan)} prêt direct`
+    : 'Crédits & charges fixes');
+  setEl('personal-kpi-shared-revolut', formatCurrency(sharedRev));
+  setEl('personal-kpi-rev-sub', summary.income > 0
+    ? `${((sharedRev / summary.income) * 100).toFixed(1)}% du revenu net`
+    : 'Vie courante & enveloppes');
   setEl('personal-kpi-personal', formatCurrency(summary.personalTotal));
   setEl('personal-kpi-annual', `${formatCurrency(summary.personalAnnual)} / an`);
 
   const base = summary.income > 0 ? summary.income : Math.max(1, summary.totalOutflow);
-  const sharedPct = Math.min(100, Math.max(0, (summary.sharedTotal / base) * 100));
-  const persoPct = Math.min(100 - sharedPct, Math.max(0, (summary.personalTotal / base) * 100));
-  const restePct = Math.max(0, 100 - sharedPct - persoPct);
+  const lclPct = Math.min(100, Math.max(0, (lclWithLoan / base) * 100));
+  const revPct = Math.min(100 - lclPct, Math.max(0, (sharedRev / base) * 100));
+  const persoPct = Math.min(100 - lclPct - revPct, Math.max(0, (summary.personalTotal / base) * 100));
+  const restePct = Math.max(0, 100 - lclPct - revPct - persoPct);
   const setW = (id, pct) => { const el = document.getElementById(id); if (el) el.style.width = `${pct.toFixed(1)}%`; };
-  setW('personal-bar-shared', sharedPct);
+  setW('personal-bar-lcl', lclPct);
+  setW('personal-bar-rev', revPct);
   setW('personal-bar-perso', persoPct);
   setW('personal-bar-reste', restePct);
   setEl('personal-kpi-reste-pct', `${restePct.toFixed(0)}% disponible`);
+  setEl('personal-leg-lcl', formatCurrency(lclWithLoan));
+  setEl('personal-leg-rev', formatCurrency(sharedRev));
   setEl('personal-leg-shared', formatCurrency(summary.sharedTotal));
   setEl('personal-leg-perso', formatCurrency(summary.personalTotal));
   setEl('personal-leg-reste', formatCurrency(summary.resteAVivre));
@@ -3464,84 +3480,84 @@ function bindDeviceSecurityHandlers() {
     });
   }
   if (closePair && pairingModal) {
-    closePair.addEventListener('click', () => { pairingModal.style.display = 'none'; });
-  }
-
-  const pairForm = document.getElementById('pairing-generate-form');
-  if (pairForm) {
-    pairForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const profileId = document.getElementById('pairing-profile-select')?.value || '';
-      const suggestedName = document.getElementById('pairing-suggested-name')?.value || '';
-      const res = await fetch('api.php?action=generate_pairing_token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ profileId, suggestedName })
-      });
-      const data = await res.json();
-      if (data.success && data.pairingUrl) {
-        const qrImg = document.getElementById('pairing-qr-img');
-        const urlInput = document.getElementById('pairing-magic-url');
-        const resBox = document.getElementById('pairing-result-box');
-        if (qrImg) qrImg.src = data.qrUrl || '';
-        if (urlInput) urlInput.value = data.pairingUrl;
-        if (resBox) resBox.style.display = 'block';
-      } else {
-        alert(data.error || 'Impossible de générer le lien.');
-      }
-    });
-  }
-
-  const copyPairBtn = document.getElementById('btn-copy-pairing-url');
-  if (copyPairBtn) {
-    copyPairBtn.addEventListener('click', () => {
-      const urlInput = document.getElementById('pairing-magic-url');
-      if (urlInput && navigator.clipboard) {
-        navigator.clipboard.writeText(urlInput.value).then(() => {
-          copyPairBtn.textContent = '✓ Copié';
-          setTimeout(() => { copyPairBtn.textContent = '📋 Copier'; }, 2000);
-        });
-      }
-    });
-  }
-
-  const pinForm = document.getElementById('master-pin-change-form');
-  if (pinForm) {
-    pinForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const oldPin = document.getElementById('input-old-master-pin')?.value || '';
-      const newPin = document.getElementById('input-new-master-pin')?.value || '';
-      const fb = document.getElementById('pin-change-feedback');
-      const res = await fetch('api.php?action=update_master_pin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ old_pin: oldPin, new_pin: newPin })
-      });
-      const data = await res.json();
-      if (fb) {
-        fb.textContent = data.success ? '✓ Code PIN Maître mis à jour !' : (data.error || 'Erreur');
-        fb.className = `mt-2 ${data.success ? 'text-emerald' : 'text-rose'}`;
-      }
-      if (data.success) pinForm.reset();
-    });
-  }
-
-  document.addEventListener('click', async (e) => {
-    const revBtn = e.target.closest('.btn-revoke-device');
-    if (!revBtn) return;
-    if (!confirm('Révoquer cet appareil ? Il basculera en Mode Démonstration.')) return;
-    const res = await fetch('api.php?action=revoke_device', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ deviceId: revBtn.dataset.id })
-    });
-    const data = await res.json();
-    if (data.success && typeof window !== 'undefined') {
-      window.__AUTHORIZED_DEVICES__ = data.devices || [];
-      renderAuthorizedDevices();
+      closePair.addEventListener('click', () => { pairingModal.style.display = 'none'; });
     }
-  });
-}
+
+    const pairForm = document.getElementById('pairing-generate-form');
+    if (pairForm) {
+      pairForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const profileId = document.getElementById('pairing-profile-select')?.value || '';
+        const suggestedName = document.getElementById('pairing-suggested-name')?.value || '';
+        const res = await fetch('api.php?action=generate_pairing_token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ profileId, suggestedName })
+        });
+        const data = await res.json();
+        if (data.success && data.pairingUrl) {
+          const qrImg = document.getElementById('pairing-qr-img');
+          const urlInput = document.getElementById('pairing-magic-url');
+          const resBox = document.getElementById('pairing-result-box');
+          if (qrImg) qrImg.src = data.qrUrl || '';
+          if (urlInput) urlInput.value = data.pairingUrl;
+          if (resBox) resBox.style.display = 'block';
+        } else {
+          alert(data.error || 'Impossible de générer le lien.');
+        }
+      });
+    }
+
+    const copyPairBtn = document.getElementById('btn-copy-pairing-url');
+    if (copyPairBtn) {
+      copyPairBtn.addEventListener('click', () => {
+        const urlInput = document.getElementById('pairing-magic-url');
+        if (urlInput && navigator.clipboard) {
+          navigator.clipboard.writeText(urlInput.value).then(() => {
+            copyPairBtn.textContent = '✓ Copié';
+            setTimeout(() => { copyPairBtn.textContent = '📋 Copier'; }, 2000);
+          });
+        }
+      });
+    }
+
+    const pinForm = document.getElementById('master-pin-change-form');
+    if (pinForm) {
+      pinForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const oldPin = document.getElementById('input-old-master-pin')?.value || '';
+        const newPin = document.getElementById('input-new-master-pin')?.value || '';
+        const fb = document.getElementById('pin-change-feedback');
+        const res = await fetch('api.php?action=update_master_pin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ old_pin: oldPin, new_pin: newPin })
+        });
+        const data = await res.json();
+        if (fb) {
+          fb.textContent = data.success ? '✓ Code PIN Maître mis à jour !' : (data.error || 'Erreur');
+          fb.className = `mt-2 ${data.success ? 'text-emerald' : 'text-rose'}`;
+        }
+        if (data.success) pinForm.reset();
+      });
+    }
+
+    document.addEventListener('click', async (e) => {
+      const revBtn = e.target.closest('.btn-revoke-device');
+      if (!revBtn) return;
+      if (!confirm('Révoquer cet appareil ? Il basculera en Mode Démonstration.')) return;
+      const res = await fetch('api.php?action=revoke_device', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId: revBtn.dataset.id })
+      });
+      const data = await res.json();
+      if (data.success && typeof window !== 'undefined') {
+        window.__AUTHORIZED_DEVICES__ = data.devices || [];
+        renderAuthorizedDevices();
+      }
+    });
+  }
 
   const btnDemo = document.getElementById('btn-banking-demo-mode');
   if (btnDemo) {

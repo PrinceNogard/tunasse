@@ -375,6 +375,9 @@ export function calculatePersonalSummary(profiles = [], budgets = {}, personalEx
     const income = Number(profile.income) || 0;
     const contribKey = idx === 0 ? 'p1Contrib' : 'p2Contrib';
     const sharedTotal = Number(budgets?.[contribKey]?.total) || 0;
+    const sharedLcl = Number(budgets?.[contribKey]?.lcl) || 0;
+    const sharedRevolut = Number(budgets?.[contribKey]?.rev) || 0;
+    const sharedDirectLoan = Math.max(0, sharedTotal - (sharedLcl + sharedRevolut));
 
     const items = (personalExpenses || []).filter(item => item && item.ownerId === id);
     const personalTotal = items.reduce((sum, it) => sum + Math.max(0, Number(it.amount) || 0), 0);
@@ -385,6 +388,9 @@ export function calculatePersonalSummary(profiles = [], budgets = {}, personalEx
       profileId: id,
       income,
       sharedTotal,
+      sharedLcl,
+      sharedRevolut,
+      sharedDirectLoan,
       personalTotal,
       personalAnnual: personalTotal * 12,
       totalOutflow,

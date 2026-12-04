@@ -326,6 +326,9 @@ class BudgetEngine
             $income = (float)($profile['income'] ?? 0.0);
             $sharedKey = $idx === 0 ? 'p1Contrib' : 'p2Contrib';
             $sharedTotal = (float)($budgets[$sharedKey]['total'] ?? 0.0);
+            $sharedLcl = (float)($budgets[$sharedKey]['lcl'] ?? 0.0);
+            $sharedRevolut = (float)($budgets[$sharedKey]['rev'] ?? 0.0);
+            $sharedDirectLoan = max(0.0, $sharedTotal - ($sharedLcl + $sharedRevolut));
 
             $items = array_values(array_filter(
                 $personalExpenses,
@@ -343,6 +346,9 @@ class BudgetEngine
                 'profileId' => $id,
                 'income' => $income,
                 'sharedTotal' => $sharedTotal,
+                'sharedLcl' => $sharedLcl,
+                'sharedRevolut' => $sharedRevolut,
+                'sharedDirectLoan' => $sharedDirectLoan,
                 'personalTotal' => $personalTotal,
                 'personalAnnual' => $personalTotal * 12.0,
                 'totalOutflow' => $totalMonthlyOutflow,

@@ -339,6 +339,11 @@ describe('Finance & Calculation Engine Tests', () => {
       ];
 
       const summary = calculatePersonalSummary(state.profiles, budgets, personalExpenses);
+      assert.equal(summary.p1.sharedLcl, budgets.p1Contrib.lcl);
+      assert.equal(summary.p1.sharedRevolut, budgets.p1Contrib.rev);
+      assert.equal((summary.p1.sharedLcl + summary.p1.sharedRevolut).toFixed(2), summary.p1.sharedTotal.toFixed(2));
+      assert.equal(summary.p2.sharedLcl, budgets.p2Contrib.lcl);
+      assert.equal(summary.p2.sharedRevolut, budgets.p2Contrib.rev);
       assert.equal(summary.p1.personalTotal, 55);
       assert.equal(summary.p2.personalTotal, 85);
       assert.equal(summary.p1.itemsCount, 2);
