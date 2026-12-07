@@ -28,6 +28,8 @@ $p1LclRatio = $lclRatios['p1Ratio'];
 $p2LclRatio = $lclRatios['p2Ratio'];
 $p1LclPercent = $lclRatios['p1Percent'];
 $p2LclPercent = $lclRatios['p2Percent'];
+$p1PackageShare = round($totalLcl * $p1LclRatio, 2);
+$p2PackageShare = round($totalLcl - $p1PackageShare, 2);
 ?>
       <!-- ================= TAB 3: COMPTE LCL (PACKAGE MAISON & PRÊT IMMO) (SERVER-RENDERED VIA PHP) ================= -->
       <section class="tab-pane" id="pane-lcl">
@@ -82,7 +84,7 @@ $p2LclPercent = $lclRatios['p2Percent'];
                   <div>
                     <strong style="color:var(--text-main); font-size:0.92rem;" id="lcl-p1-name-display"><?= htmlspecialchars($p1['name'] ?? 'Axel') ?></strong>
                     <div class="font-mono text-cyan" id="lcl-p1-amount-preview" style="font-size:0.82rem; font-weight:600;">
-                      <?= Format::currency($p1Lcl) ?> / mois
+                      <?= Format::currency($p1PackageShare) ?> / mois
                     </div>
                   </div>
                 </div>
@@ -101,7 +103,7 @@ $p2LclPercent = $lclRatios['p2Percent'];
                   <div>
                     <strong style="color:var(--text-main); font-size:0.92rem;" id="lcl-p2-name-display"><?= htmlspecialchars($p2['name'] ?? 'Ariane') ?></strong>
                     <div class="font-mono text-violet" id="lcl-p2-amount-preview" style="font-size:0.82rem; font-weight:600;">
-                      <?= Format::currency($p2Lcl) ?> / mois
+                      <?= Format::currency($p2PackageShare) ?> / mois
                     </div>
                   </div>
                 </div>
@@ -227,7 +229,7 @@ $p2LclPercent = $lclRatios['p2Percent'];
             <div class="card-header">
               <div>
                 <h3 class="card-title">Répartition du Package LCL</h3>
-                <p class="card-subtitle">Quote-part mensuelle à verser pour couvrir la maison statique</p>
+                <p class="card-subtitle">Quote-part mensuelle exacte selon le rapport LCL (hors prêt travaux)</p>
               </div>
             </div>
 
@@ -237,10 +239,10 @@ $p2LclPercent = $lclRatios['p2Percent'];
                   <div class="avatar-sm" id="lcl-avatar-p1"><?= htmlspecialchars($p1['initials']) ?></div>
                   <div>
                     <div class="split-user-name" id="lcl-p1-name">Part mensuelle de <?= htmlspecialchars($p1['name']) ?></div>
-                    <div class="split-user-sub" id="lcl-p1-sub"><?= $p1LclPercent ?>% + Prêt familial compensé</div>
+                    <div class="split-user-sub" id="lcl-p1-sub">Quote-part exacte (<?= $p1LclPercent ?>% du package LCL)</div>
                   </div>
                 </div>
-                <div class="split-amount-badge text-cyan" id="lcl-p1-amount"><?= Format::currency($p1Lcl) ?></div>
+                <div class="split-amount-badge text-cyan" id="lcl-p1-amount"><?= Format::currency($p1PackageShare) ?></div>
               </div>
 
               <div class="split-row">
@@ -248,10 +250,10 @@ $p2LclPercent = $lclRatios['p2Percent'];
                   <div class="avatar-sm ariane" id="lcl-avatar-p2"><?= htmlspecialchars($p2['initials']) ?></div>
                   <div>
                     <div class="split-user-name" id="lcl-p2-name">Part mensuelle d'<?= htmlspecialchars($p2['name']) ?></div>
-                    <div class="split-user-sub" id="lcl-p2-sub"><?= $p2LclPercent ?>% - Prêt familial compensé</div>
+                    <div class="split-user-sub" id="lcl-p2-sub">Quote-part exacte (<?= $p2LclPercent ?>% du package LCL)</div>
                   </div>
                 </div>
-                <div class="split-amount-badge text-purple" id="lcl-p2-amount"><?= Format::currency($p2Lcl) ?></div>
+                <div class="split-amount-badge text-purple" id="lcl-p2-amount"><?= Format::currency($p2PackageShare) ?></div>
               </div>
 
               <div class="package-summary-highlight">

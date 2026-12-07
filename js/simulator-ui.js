@@ -318,34 +318,27 @@ export function updateDashboardCoupleCards(appState, data, borrower, lender) {
 }
 
 /**
- * Update LCL tab partner monthly quote-parts and offset breakdowns.
+ * Update LCL tab partner monthly quote-parts strictly from the LCL split ratio (excluding loans).
  * @param {Object} appState
  * @param {Object} data
  */
 export function updateLclSplitDisplay(appState, data) {
-  const { split, loan, lclTotal } = data;
+  const { split, lclTotal } = data;
   const p1 = split.p1;
   const p2 = split.p2;
   const lclRatios = data.lclRatios || calculateLclRatios(appState.profiles || [], appState.lclSplit || {}, appState.splitRule || '50');
+  const p1Package = Math.round(lclTotal * lclRatios.p1Ratio * 100) / 100;
+  const p2Package = Math.round((lclTotal - p1Package) * 100) / 100;
 
   setElText('lcl-p1-name', `Part mensuelle de ${p1.name}`);
-  setElText('lcl-p1-amount', formatCurrency(split.p1Lcl));
-  setElText('lcl-p2-name', `Part mensuelle de ${p2.name}`);
-  setElText('lcl-p2-amount', formatCurrency(split.p2Lcl));
+  setElText('lcl-p1-amount', formatCurrency(p1Package));
+  setElText('lcl-p1-amount-preview', `${formatCurrency(p1Package)} / mois`);
+  setElText('lcl-p1-sub', `Quote-part exacte (${lclRatios.p1Percent}% du package LCL)`);
 
-  const fmtLoan = formatCurrency(loan.monthlyPayment);
-  if (loan.method === 'offset') {
-    if (split.isP1Borrower) {
-      setElText('lcl-p1-sub', `Base (${formatCurrency(lclTotal * lclRatios.p1Ratio)} - ${lclRatios.p1Percent}%) + Prêt (+${fmtLoan})`);
-      setElText('lcl-p2-sub', `Base (${formatCurrency(lclTotal * lclRatios.p2Ratio)} - ${lclRatios.p2Percent}%) - Prêt (-${fmtLoan})`);
-    } else {
-      setElText('lcl-p1-sub', `Base (${formatCurrency(lclTotal * lclRatios.p1Ratio)} - ${lclRatios.p1Percent}%) - Prêt (-${fmtLoan})`);
-      setElText('lcl-p2-sub', `Base (${formatCurrency(lclTotal * lclRatios.p2Ratio)} - ${lclRatios.p2Percent}%) + Prêt (+${fmtLoan})`);
-    }
-  } else {
-    setElText('lcl-p1-sub', `Quote-part exacte (${lclRatios.p1Percent}%)`);
-    setElText('lcl-p2-sub', `Quote-part exacte (${lclRatios.p2Percent}%)`);
-  }
+  setElText('lcl-p2-name', `Part mensuelle de ${p2.name}`);
+  setElText('lcl-p2-amount', formatCurrency(p2Package));
+  setElText('lcl-p2-amount-preview', `${formatCurrency(p2Package)} / mois`);
+  setElText('lcl-p2-sub', `Quote-part exacte (${lclRatios.p2Percent}% du package LCL)`);
 }
 
 /**

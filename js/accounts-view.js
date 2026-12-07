@@ -148,8 +148,6 @@ export function renderLclTab(appState, data) {
 
   setElText('lcl-p1-name-display', p1.name);
   setElText('lcl-p2-name-display', p2.name);
-  setElText('lcl-p1-amount-preview', `${formatCurrency(data.split.p1Lcl)} / mois`);
-  setElText('lcl-p2-amount-preview', `${formatCurrency(data.split.p2Lcl)} / mois`);
 
   updateSplitPresetButtons('.lcl-preset-btn', lclRatios);
 
