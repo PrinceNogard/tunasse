@@ -339,10 +339,12 @@ describe('Finance & Calculation Engine Tests', () => {
       ];
 
       const summary = calculatePersonalSummary(state.profiles, budgets, personalExpenses);
-      assert.equal(summary.p1.sharedLcl, budgets.p1Contrib.lcl);
+      const expectedP1Lcl = Math.round(budgets.lclTotal * budgets.lclRatios.p1Ratio * 100) / 100;
+      const expectedP2Lcl = Math.round((budgets.lclTotal - expectedP1Lcl) * 100) / 100;
+      assert.equal(summary.p1.sharedLcl, expectedP1Lcl);
       assert.equal(summary.p1.sharedRevolut, budgets.p1Contrib.rev);
       assert.equal((summary.p1.sharedLcl + summary.p1.sharedRevolut).toFixed(2), summary.p1.sharedTotal.toFixed(2));
-      assert.equal(summary.p2.sharedLcl, budgets.p2Contrib.lcl);
+      assert.equal(summary.p2.sharedLcl, expectedP2Lcl);
       assert.equal(summary.p2.sharedRevolut, budgets.p2Contrib.rev);
       assert.equal(summary.p1.personalTotal, 55);
       assert.equal(summary.p2.personalTotal, 85);
@@ -350,11 +352,11 @@ describe('Finance & Calculation Engine Tests', () => {
       assert.equal(summary.p2.itemsCount, 1);
       assert.equal(
         summary.p1.resteAVivre.toFixed(2),
-        (state.profiles[0].income - budgets.p1Contrib.total - 55).toFixed(2)
+        (state.profiles[0].income - (expectedP1Lcl + budgets.p1Contrib.rev) - 55).toFixed(2)
       );
       assert.equal(
         summary.p2.resteAVivre.toFixed(2),
-        (state.profiles[1].income - budgets.p2Contrib.total - 85).toFixed(2)
+        (state.profiles[1].income - (expectedP2Lcl + budgets.p2Contrib.rev) - 85).toFixed(2)
       );
     });
   });

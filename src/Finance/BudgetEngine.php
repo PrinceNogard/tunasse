@@ -314,6 +314,7 @@ class BudgetEngine
 
     /**
      * Calculate per-partner personal expenses and remaining disposable income ("reste à vivre")
+     * using each partner's exact LCL package share (excluding loan offset).
      */
     public static function calculatePersonalSummary(
         array $profiles = [],
@@ -321,14 +322,22 @@ class BudgetEngine
         array $personalExpenses = []
     ): array {
         $result = [];
+        $hasLclPackage = isset($budgets['lclTotal'], $budgets['lclRatios']['p1Ratio']);
+        $lclTotal = (float)($budgets['lclTotal'] ?? 0.0);
+        $p1PackageLcl = $hasLclPackage ? round($lclTotal * (float)$budgets['lclRatios']['p1Ratio'], 2) : null;
+        $p2PackageLcl = $hasLclPackage ? round($lclTotal - $p1PackageLcl, 2) : null;
+        $isDirectMethod = (($budgets['loan']['method'] ?? '') === 'direct');
+
         foreach ($profiles as $idx => $profile) {
             $id = (string)($profile['id'] ?? ('p' . ($idx + 1)));
             $income = (float)($profile['income'] ?? 0.0);
             $sharedKey = $idx === 0 ? 'p1Contrib' : 'p2Contrib';
-            $sharedTotal = (float)($budgets[$sharedKey]['total'] ?? 0.0);
-            $sharedLcl = (float)($budgets[$sharedKey]['lcl'] ?? 0.0);
+            $contribLcl = (float)($budgets[$sharedKey]['lcl'] ?? 0.0);
+            $sharedLcl = $hasLclPackage ? ($idx === 0 ? $p1PackageLcl : $p2PackageLcl) : $contribLcl;
             $sharedRevolut = (float)($budgets[$sharedKey]['rev'] ?? 0.0);
-            $sharedDirectLoan = max(0.0, $sharedTotal - ($sharedLcl + $sharedRevolut));
+            $rawSharedTotal = (float)($budgets[$sharedKey]['total'] ?? 0.0);
+            $sharedDirectLoan = $isDirectMethod ? max(0.0, $rawSharedTotal - ($contribLcl + $sharedRevolut)) : 0.0;
+            $sharedTotal = $sharedLcl + $sharedRevolut + $sharedDirectLoan;
 
             $items = array_values(array_filter(
                 $personalExpenses,

@@ -363,6 +363,7 @@ export function calculateBudgets(appState = {}) {
 
 /**
  * Calculate per-partner personal expenses and remaining disposable income
+ * using each partner's exact LCL account share (excluding loan offset).
  * @param {Array} profiles
  * @param {Object} budgets
  * @param {Array} personalExpenses
@@ -370,14 +371,22 @@ export function calculateBudgets(appState = {}) {
  */
 export function calculatePersonalSummary(profiles = [], budgets = {}, personalExpenses = []) {
   const result = {};
+  const hasLclPackage = typeof budgets?.lclTotal === 'number' && budgets?.lclRatios?.p1Ratio !== undefined;
+  const lclTotal = Number(budgets?.lclTotal) || 0;
+  const p1PackageLcl = hasLclPackage ? Math.round(lclTotal * Number(budgets.lclRatios.p1Ratio) * 100) / 100 : null;
+  const p2PackageLcl = hasLclPackage ? Math.round((lclTotal - p1PackageLcl) * 100) / 100 : null;
+  const isDirectMethod = budgets?.loan?.method === 'direct';
+
   (profiles || []).forEach((profile, idx) => {
     const id = profile.id || `p${idx + 1}`;
     const income = Number(profile.income) || 0;
     const contribKey = idx === 0 ? 'p1Contrib' : 'p2Contrib';
-    const sharedTotal = Number(budgets?.[contribKey]?.total) || 0;
-    const sharedLcl = Number(budgets?.[contribKey]?.lcl) || 0;
+    const contribLcl = Number(budgets?.[contribKey]?.lcl) || 0;
+    const sharedLcl = hasLclPackage ? (idx === 0 ? p1PackageLcl : p2PackageLcl) : contribLcl;
     const sharedRevolut = Number(budgets?.[contribKey]?.rev) || 0;
-    const sharedDirectLoan = Math.max(0, sharedTotal - (sharedLcl + sharedRevolut));
+    const rawSharedTotal = Number(budgets?.[contribKey]?.total) || 0;
+    const sharedDirectLoan = isDirectMethod ? Math.max(0, rawSharedTotal - (contribLcl + sharedRevolut)) : 0;
+    const sharedTotal = sharedLcl + sharedRevolut + sharedDirectLoan;
 
     const items = (personalExpenses || []).filter(item => item && item.ownerId === id);
     const personalTotal = items.reduce((sum, it) => sum + Math.max(0, Number(it.amount) || 0), 0);

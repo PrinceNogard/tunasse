@@ -241,12 +241,16 @@ $personalItems = [
 ];
 $masterBudgetsForPers = BudgetEngine::calculate($defaultState);
 $persSummary = BudgetEngine::calculatePersonalSummary($defaultState['profiles'], $masterBudgetsForPers, $personalItems);
+$expectedP1Lcl = round($masterBudgetsForPers['lclTotal'] * $masterBudgetsForPers['lclRatios']['p1Ratio'], 2);
+$expectedP2Lcl = round($masterBudgetsForPers['lclTotal'] - $expectedP1Lcl, 2);
 MiniAssert::floatNear(59.99, $persSummary['p1']['personalTotal'], 0.01, 'Axel personal expenses total is 59.99');
 MiniAssert::floatNear(86.40, $persSummary['p2']['personalTotal'], 0.01, 'Ariane personal expenses total is 86.40');
-MiniAssert::floatNear($masterBudgetsForPers['p1Contrib']['lcl'], $persSummary['p1']['sharedLcl'], 0.01, 'Axel sharedLcl matches LCL contrib');
+MiniAssert::floatNear($expectedP1Lcl, $persSummary['p1']['sharedLcl'], 0.01, 'Axel sharedLcl matches exact LCL package ratio');
+MiniAssert::floatNear($expectedP2Lcl, $persSummary['p2']['sharedLcl'], 0.01, 'Ariane sharedLcl matches exact LCL package ratio');
 MiniAssert::floatNear($masterBudgetsForPers['p1Contrib']['rev'], $persSummary['p1']['sharedRevolut'], 0.01, 'Axel sharedRevolut matches Revolut contrib');
 MiniAssert::floatNear($persSummary['p1']['sharedTotal'], $persSummary['p1']['sharedLcl'] + $persSummary['p1']['sharedRevolut'] + $persSummary['p1']['sharedDirectLoan'], 0.01, 'Axel shared components sum exactly to sharedTotal');
 MiniAssert::floatNear($persSummary['p1']['income'] - $persSummary['p1']['sharedTotal'] - 59.99, $persSummary['p1']['resteAVivre'], 0.01, 'Axel reste a vivre matches exact deduction');
+MiniAssert::floatNear($persSummary['p2']['income'] - $persSummary['p2']['sharedTotal'] - 86.40, $persSummary['p2']['resteAVivre'], 0.01, 'Ariane reste a vivre matches exact deduction');
 MiniAssert::same(2, $persSummary['p1']['itemsCount'], 'Axel has 2 personal expenses');
 MiniAssert::same(1, $persSummary['p2']['itemsCount'], 'Ariane has 1 personal expense');
 
