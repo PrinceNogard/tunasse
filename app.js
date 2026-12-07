@@ -216,7 +216,7 @@ function handleEditLcl(target) {
   document.getElementById('modal-lcl-id').value = item.id;
   document.getElementById('modal-lcl-label').value = item.label || '';
   document.getElementById('modal-lcl-amount').value = item.amount || 0;
-  document.getElementById('modal-lcl-category').value = item.category || 'credit';
+  document.getElementById('modal-lcl-category').value = item.category === 'taxe' ? 'maintenance' : (item.category || 'credit');
   document.getElementById('modal-lcl-notes').value = item.notes || '';
   if (modal) modal.style.display = 'flex';
 }
@@ -741,36 +741,6 @@ function initApp() {
     presetSelector: '.lcl-preset-btn',
     applyFn: (pct, mode) => updateAccountSplit('lclSplit', pct, mode)
   });
-
-  // Taxe Foncière Inputs
-  const tfAnnual = document.getElementById('input-tf-annual');
-  const tfMonthly = document.getElementById('input-tf-monthly');
-  if (tfAnnual) {
-    tfAnnual.addEventListener('input', (e) => {
-      const annualVal = parseFloat(e.target.value) || 0;
-      const monthlyVal = Math.round((annualVal / 12) * 100) / 100;
-      if (tfMonthly && document.activeElement !== tfMonthly) tfMonthly.value = Math.round(monthlyVal);
-      const taxeItem = (appState.lclItems || []).find(it => it.category === 'taxe');
-      if (taxeItem) {
-        taxeItem.amount = monthlyVal;
-        renderAll();
-        saveStateDebounced();
-      }
-    });
-  }
-  if (tfMonthly) {
-    tfMonthly.addEventListener('input', (e) => {
-      const monthlyVal = parseFloat(e.target.value) || 0;
-      const annualVal = Math.round(monthlyVal * 12);
-      if (tfAnnual && document.activeElement !== tfAnnual) tfAnnual.value = annualVal;
-      const taxeItem = (appState.lclItems || []).find(it => it.category === 'taxe');
-      if (taxeItem) {
-        taxeItem.amount = monthlyVal;
-        renderAll();
-        saveStateDebounced();
-      }
-    });
-  }
 
   bindAccountSplitControls({
     barId: 'rev-split-bar-container',

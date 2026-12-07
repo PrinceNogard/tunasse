@@ -111,28 +111,22 @@ function updateSplitPresetButtons(selector, ratios) {
 }
 
 /**
- * Render LCL account subtotals, taxe foncière inputs, split slider, and item rows.
+ * Render LCL account subtotals, split slider, and editable item rows.
  * @param {Object} appState
  * @param {Object} data
  */
 export function renderLclTab(appState, data) {
   const { lclTotal, lclAnnual, creditSubtotal, taxeSubtotal, maintSubtotal } = data;
+  const chargesSubtotal = maintSubtotal + taxeSubtotal;
 
   setElText('lcl-banner-total', formatCurrency(lclTotal));
   setElText('lcl-banner-annual', `${formatCurrency(lclAnnual)} / an`);
   setElText('subtotal-credit-pack', formatCurrency(creditSubtotal));
-  setElText('subtotal-taxe-pack', formatCurrency(taxeSubtotal));
-  setElText('subtotal-maintenance-pack', formatCurrency(maintSubtotal));
+  setElText('subtotal-maintenance-pack', formatCurrency(chargesSubtotal));
   setElText('ps-credit-val', formatCurrency(creditSubtotal));
-  setElText('ps-taxe-val', formatCurrency(taxeSubtotal));
-  setElText('ps-maint-val', formatCurrency(maintSubtotal));
+  setElText('ps-maint-val', formatCurrency(chargesSubtotal));
   setElText('ps-total-val', formatCurrency(lclTotal));
   setElText('lcl-pack-count-tag', `${appState.lclItems.length} postes fixes`);
-
-  const tfAnnualInput = document.getElementById('input-tf-annual');
-  const tfMonthlyInput = document.getElementById('input-tf-monthly');
-  if (tfAnnualInput && document.activeElement !== tfAnnualInput) tfAnnualInput.value = Math.round(taxeSubtotal * 12);
-  if (tfMonthlyInput && document.activeElement !== tfMonthlyInput) tfMonthlyInput.value = Math.round(taxeSubtotal);
 
   const lclRatios = data.lclRatios || calculateLclRatios(appState.profiles || [], appState.lclSplit || {}, appState.splitRule || '50');
   const p1 = (appState.profiles && appState.profiles[0]) || { name: 'Axel' };
@@ -177,8 +171,8 @@ export function renderLclTab(appState, data) {
     }
   };
 
-  updateOrBuildLclItems(document.getElementById('lcl-credit-items'), appState.lclItems.filter(i => (i.category === 'credit' || !i.category)));
-  updateOrBuildLclItems(document.getElementById('lcl-maintenance-items'), appState.lclItems.filter(i => i.category === 'maintenance'));
+  updateOrBuildLclItems(document.getElementById('lcl-credit-items'), appState.lclItems.filter(i => (!i.category || i.category === 'credit')));
+  updateOrBuildLclItems(document.getElementById('lcl-maintenance-items'), appState.lclItems.filter(i => (i.category && i.category !== 'credit')));
 
   updateLclSplitDisplay(appState, data);
   renderLclStackedBar(appState, lclTotal);

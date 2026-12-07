@@ -8,9 +8,9 @@ $p1 = $state['profiles'][0] ?? ['name' => 'Axel', 'initials' => 'AX'];
 $p2 = $state['profiles'][1] ?? ['name' => 'Ariane', 'initials' => 'AR'];
 $lclItems = $state['lclItems'] ?? [];
 
-$creditItems = array_filter($lclItems, fn($it) => ($it['category'] ?? '') === 'credit');
+$creditItems = array_filter($lclItems, fn($it) => ($it['category'] ?? 'credit') === 'credit');
 $taxeItems = array_filter($lclItems, fn($it) => ($it['category'] ?? '') === 'taxe');
-$maintItems = array_filter($lclItems, fn($it) => ($it['category'] ?? '') === 'maintenance');
+$maintItems = array_filter($lclItems, fn($it) => ($it['category'] ?? 'credit') !== 'credit');
 
 $subtotalCredit = array_sum(array_column($creditItems, 'amount'));
 $subtotalTaxe = array_sum(array_column($taxeItems, 'amount'));
@@ -35,7 +35,7 @@ $p2LclPercent = $lclRatios['p2Percent'];
           <div class="banner-icon">🏛️</div>
           <div>
             <h2 class="banner-title">Compte Commun LCL • Package Prêt Immo & Logement</h2>
-            <p class="banner-desc">Regroupement statique complet : Package Crédit Immobilier + Assurances, Fiscalité (Taxe Foncière) & Charges fixes.</p>
+            <p class="banner-desc">Regroupement des charges fixes LCL : Crédit Immobilier, Assurances et charges mensuelles configurables ligne par ligne.</p>
           </div>
           <div class="banner-total">
             <span class="banner-total-label">Total Fixe Package / Mois</span>
@@ -183,53 +183,14 @@ $p2LclPercent = $lclRatios['p2Percent'];
               </div>
             </div>
 
-            <!-- PACKAGE 2: TAXE FONCIERE STATIQUE -->
-            <div class="package-section-card mb-4 taxe-fonciere-card">
-              <div class="package-card-header">
-                <div class="package-title-wrap">
-                  <span class="package-icon">📋</span>
-                  <div>
-                    <h4 class="package-title">Fiscalité Logement • Taxe Foncière Statique</h4>
-                    <span class="package-sub">Mensualisation automatique pour lisser la dépense sur l'année</span>
-                  </div>
-                </div>
-                <div class="package-subtotal-badge">
-                  <span class="subtotal-val text-amber" id="subtotal-taxe-pack"><?= Format::currency($subtotalTaxe) ?></span>
-                  <span class="subtotal-label">/ mois</span>
-                </div>
-              </div>
-
-              <div class="taxe-interactive-editor">
-                <div class="form-group-row">
-                  <div class="form-field" style="margin-bottom:0;">
-                    <label for="input-tf-annual" style="font-size:0.78rem;">Montant Annuel de la Taxe (€ / an)</label>
-                    <div class="slider-input-badge">
-                      <input type="number" id="input-tf-annual" class="num-input" value="<?= (int)($subtotalTaxe * 12) ?>" step="10" style="width:85px;">
-                      <span>€/an</span>
-                    </div>
-                  </div>
-                  <div class="form-field" style="margin-bottom:0;">
-                    <label for="input-tf-monthly" style="font-size:0.78rem;">Provision Mensuelle (€ / mois)</label>
-                    <div class="slider-input-badge">
-                      <input type="number" id="input-tf-monthly" class="num-input" value="<?= (int)$subtotalTaxe ?>" step="1" style="width:85px;">
-                      <span>€/mois</span>
-                    </div>
-                  </div>
-                </div>
-                <p class="taxe-hint-text mt-2">
-                  💡 En modifiant l'un des deux champs, l'autre se synchronise automatiquement (Total annuel ÷ 12).
-                </p>
-              </div>
-            </div>
-
-            <!-- PACKAGE 3: CHARGES & PREVOYANCE MAISON -->
+            <!-- PACKAGE 2: CHARGES & PREVOYANCE MAISON -->
             <div class="package-section-card">
               <div class="package-card-header">
                 <div class="package-title-wrap">
                   <span class="package-icon">🔨</span>
                   <div>
-                    <h4 class="package-title">Prévoyance & Entretien Logement</h4>
-                    <span class="package-sub">Provision travaux, réparations ou charges de copropriété</span>
+                    <h4 class="package-title">Charges Fixes, Fiscalité &amp; Entretien</h4>
+                    <span class="package-sub">Taxe foncière, entretien, réparations ou autres lignes libres</span>
                   </div>
                 </div>
                 <div class="package-subtotal-badge">
@@ -304,14 +265,10 @@ $p2LclPercent = $lclRatios['p2Percent'];
                     <strong id="ps-credit-val"><?= Format::currency($subtotalCredit) ?></strong>
                   </div>
                   <div class="ps-item">
-                    <span>Taxe Foncière :</span>
-                    <strong id="ps-taxe-val"><?= Format::currency($subtotalTaxe) ?></strong>
-                  </div>
-                  <div class="ps-item">
-                    <span>Prévoyance Travaux :</span>
+                    <span>Charges &amp; Entretien :</span>
                     <strong id="ps-maint-val"><?= Format::currency($subtotalMaint) ?></strong>
                   </div>
-                  <div class="ps-item highlight-cyan">
+                  <div class="ps-item highlight-cyan" style="grid-column: 1 / -1;">
                     <span>Total Package LCL :</span>
                     <strong id="ps-total-val"><?= Format::currency($totalLcl) ?></strong>
                   </div>
@@ -323,13 +280,11 @@ $p2LclPercent = $lclRatios['p2Percent'];
                 <h4 class="chart-box-title">Poids de chaque poste dans le LCL</h4>
                 <div class="progress-bar-stack" id="lcl-progress-stack">
                   <div class="stack-segment segment-cyan" style="width: <?= round(($subtotalCredit / ($totalLcl ?: 1)) * 100, 1) ?>%;" title="Crédit & Assurances"></div>
-                  <div class="stack-segment segment-amber" style="width: <?= round(($subtotalTaxe / ($totalLcl ?: 1)) * 100, 1) ?>%;" title="Taxe Foncière"></div>
-                  <div class="stack-segment segment-emerald" style="width: <?= round(($subtotalMaint / ($totalLcl ?: 1)) * 100, 1) ?>%;" title="Prévoyance"></div>
+                  <div class="stack-segment segment-emerald" style="width: <?= round(($subtotalMaint / ($totalLcl ?: 1)) * 100, 1) ?>%;" title="Charges & Entretien"></div>
                 </div>
                 <div class="stack-legend" id="lcl-stack-legend">
                   <span class="legend-chip"><span class="chip-dot dot-cyan"></span> Crédit : <?= Format::currency($subtotalCredit) ?></span>
-                  <span class="legend-chip"><span class="chip-dot dot-amber"></span> Taxe : <?= Format::currency($subtotalTaxe) ?></span>
-                  <span class="legend-chip"><span class="chip-dot dot-emerald"></span> Prévoyance : <?= Format::currency($subtotalMaint) ?></span>
+                  <span class="legend-chip"><span class="chip-dot dot-emerald"></span> Charges &amp; Entretien : <?= Format::currency($subtotalMaint) ?></span>
                 </div>
               </div>
             </div>

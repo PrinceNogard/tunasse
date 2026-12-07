@@ -91,8 +91,7 @@ $lots = $state['travauxLots'] ?? [];
               <label for="modal-lcl-category">Package d'appartenance</label>
               <select id="modal-lcl-category" class="custom-select">
                 <option value="credit">Package Crédit Immobilier & Assurances</option>
-                <option value="taxe">Fiscalité Logement (Taxe Foncière)</option>
-                <option value="maintenance">Prévoyance & Entretien Logement</option>
+                <option value="maintenance">Charges Fixes, Fiscalité & Entretien</option>
               </select>
             </div>
           </div>
